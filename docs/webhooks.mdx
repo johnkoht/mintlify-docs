@@ -5,6 +5,10 @@ description: "Real-time event notifications for claim lifecycle events"
 
 Webhooks deliver real-time notifications to your application when events occur in the Insurance Platform API. Instead of polling for changes, your server receives HTTP POST requests with event data.
 
+<Note>
+  Webhooks provide a consistent event stream regardless of which clearinghouse routes your claim. Same event format, same signature verification—no payer-specific handling required.
+</Note>
+
 ## Event Types
 
 | Event | Description |

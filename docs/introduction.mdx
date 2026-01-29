@@ -1,9 +1,35 @@
 ---
 title: "Introduction"
-description: "Connect your healthcare software to clearinghouses and payers"
+description: "One integration to reach any payer"
 ---
 
-The **SimplePractice Insurance API** enables healthcare software to submit claims, check eligibility, and receive remittance advice (ERA) through a unified clearinghouse integration layer.
+# One Integration. Any Payer.
+
+The **SimplePractice Insurance API** gives you a single integration to submit claims, check eligibility, and receive remittance advice across any payer. We handle the clearinghouse routing, EDI translation, and payer-specific requirements—you work with clean JSON.
+
+<Note>
+  Build once, reach any payer. No need to integrate with multiple clearinghouses or manage payer-specific logic.
+</Note>
+
+## The Challenge
+
+Insurance workflows are complex. Without a unified API, you'd need to:
+
+- **Integrate with multiple clearinghouses** — Each has its own API, authentication, and data formats
+- **Handle EDI translations** — Convert between JSON and 837/835/270/271 formats for each transaction type
+- **Manage payer-specific logic** — Different payers have unique requirements, enrollment rules, and response formats
+- **Monitor multiple systems** — Track claim status across different clearinghouse dashboards
+
+## The Solution
+
+The Insurance Platform API abstracts this complexity into a single, consistent interface:
+
+| Without unified API | With unified API |
+|---------------------|------------------|
+| Integrate with each clearinghouse separately | Single integration handles all routing |
+| Manage EDI 837/835/270/271 formats directly | Work with clean JSON; EDI handled internally |
+| Build payer-specific logic | Payer routing handled by the platform |
+| Monitor multiple dashboards | Single view of claim lifecycle |
 
 ## How It Works
 
@@ -17,7 +43,7 @@ flowchart LR
     B --> A
 ```
 
-Your application connects to our API, and we handle the complexity of routing transactions to the appropriate clearinghouse and payer. You receive standardized responses and webhook notifications regardless of which clearinghouse or payer is involved.
+Your application connects to our API with a single set of credentials. When you submit a claim, we automatically route it through the appropriate clearinghouse based on the payer. You receive standardized JSON responses and webhook notifications regardless of which clearinghouse or payer is involved.
 
 ## What You Can Do
 
@@ -46,6 +72,10 @@ The Insurance Platform API is designed for:
 - **Healthcare technology companies** integrating with the insurance ecosystem
 
 ## Key Concepts
+
+### Automatic Routing
+
+When you submit a claim, the platform automatically routes it through the appropriate clearinghouse based on the payer. You don't need to know which clearinghouse handles which payer—just provide the `payer_id` and we handle the rest.
 
 ### Clearinghouse
 

@@ -9,6 +9,10 @@ description: "Submit, retrieve, and track healthcare claims"
   Submit a professional claim (837P) to the clearinghouse for routing to the payer.
 </ParamField>
 
+<Tip>
+  The same endpoint works for any payer. We automatically route your claim through the appropriate clearinghouse based on the `payer_id`.
+</Tip>
+
 ### Request
 
 ```bash

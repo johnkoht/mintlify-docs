@@ -55,6 +55,22 @@ All errors return a consistent JSON structure:
 
 ---
 
+## Normalized Errors
+
+Different clearinghouses return errors in different formats. The Insurance Platform API normalizes these into a consistent structure so you can build one error handling flow that works for all payers.
+
+| Without unified API | With unified API |
+|---------------------|------------------|
+| Parse each clearinghouse's error format | One consistent error structure |
+| Map proprietary codes to your system | Standard `error.code` values |
+| Different retry logic per clearinghouse | Single retry strategy |
+
+<Note>
+  The original clearinghouse error code is preserved in `clearinghouse_code` for debugging, but you can handle all upstream errors with the same `clearinghouse_error` code.
+</Note>
+
+---
+
 ## Error Codes
 
 ### Authentication Errors
