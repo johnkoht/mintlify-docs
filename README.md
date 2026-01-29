@@ -1,6 +1,6 @@
-# Insurance Platform API Documentation
+# SimplePractice Insurance API Documentation
 
-A sample API documentation site demonstrating documentation patterns for healthcare insurance integrations. This prototype showcases how to document clearinghouse/payer integration flows including eligibility checks, claim submission, and ERA retrieval.
+A sample API documentation site demonstrating documentation patterns for healthcare insurance integrations. This prototype showcases how to document clearinghouse/payer integration flows including eligibility checks, claim submission, and ERA retrieval. Styled with SimplePractice brand colors.
 
 **Note:** This is a portfolio piece created by John Koht to demonstrate API documentation skills. It is not a production system or affiliated with any company.
 

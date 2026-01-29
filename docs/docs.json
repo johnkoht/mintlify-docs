@@ -1,11 +1,11 @@
 {
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
-  "name": "Insurance Platform API",
+  "name": "SimplePractice Insurance API",
   "colors": {
-    "primary": "#0055FF",
-    "light": "#3377FF",
-    "dark": "#0044CC"
+    "primary": "#113334",
+    "light": "#FFC700",
+    "dark": "#113334"
   },
   "favicon": "/favicon.svg",
   "navigation": {
