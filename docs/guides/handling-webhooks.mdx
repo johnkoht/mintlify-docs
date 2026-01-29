@@ -1,0 +1,461 @@
+---
+title: "Handling Webhooks"
+description: "Receive real-time notifications for claim status changes and ERA availability"
+---
+
+Webhooks notify your application when events occur in the Insurance Platform API. Instead of polling for status changes, your server receives HTTP POST requests with event data.
+
+## Overview
+
+```mermaid
+sequenceDiagram
+    participant App as Your Application
+    participant API as Insurance Platform API
+    participant CH as Clearinghouse
+    participant Payer
+    
+    App->>API: POST /claims
+    API-->>App: 201 Created (claim_id)
+    API->>CH: Submit claim
+    CH-->>API: Accepted
+    API->>App: Webhook: claim.accepted
+    CH->>Payer: Route claim
+    Payer-->>CH: Adjudicated
+    CH-->>API: ERA available
+    API->>App: Webhook: era.received
+```
+
+## Webhook Events
+
+| Event | Description |
+|-------|-------------|
+| `claim.submitted` | Claim received by the API |
+| `claim.accepted` | Clearinghouse accepted the claim |
+| `claim.rejected` | Clearinghouse or payer rejected the claim |
+| `era.received` | Electronic Remittance Advice is available |
+
+## Setting Up Webhooks
+
+### 1. Configure Your Endpoint
+
+Register your webhook endpoint through the dashboard or API:
+
+```bash
+curl -X POST https://api.insuranceplatform.example/v1/webhooks \
+  -H "Authorization: Bearer sk_live_abc123def456" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://yourapp.example/webhooks/insurance",
+    "events": ["claim.accepted", "claim.rejected", "era.received"],
+    "secret": "whsec_your_signing_secret"
+  }'
+```
+
+### 2. Implement Your Handler
+
+Create an endpoint that:
+- Accepts POST requests
+- Verifies the webhook signature
+- Processes the event
+- Returns a 200 response quickly
+
+<CodeGroup>
+```python Python (Flask)
+from flask import Flask, request, jsonify
+import hmac
+import hashlib
+
+app = Flask(__name__)
+WEBHOOK_SECRET = "whsec_your_signing_secret"
+
+def verify_signature(payload, signature, timestamp):
+    """Verify the webhook signature using HMAC-SHA256."""
+    signed_payload = f"{timestamp}.{payload}"
+    expected_signature = hmac.new(
+        WEBHOOK_SECRET.encode(),
+        signed_payload.encode(),
+        hashlib.sha256
+    ).hexdigest()
+    return hmac.compare_digest(signature, expected_signature)
+
+@app.route("/webhooks/insurance", methods=["POST"])
+def handle_webhook():
+    payload = request.get_data(as_text=True)
+    signature = request.headers.get("X-Signature")
+    timestamp = request.headers.get("X-Timestamp")
+    
+    # Verify signature
+    if not verify_signature(payload, signature, timestamp):
+        return jsonify({"error": "Invalid signature"}), 401
+    
+    event = request.json
+    event_type = event["type"]
+    
+    # Handle the event
+    if event_type == "claim.accepted":
+        handle_claim_accepted(event["data"])
+    elif event_type == "claim.rejected":
+        handle_claim_rejected(event["data"])
+    elif event_type == "era.received":
+        handle_era_received(event["data"])
+    
+    # Return 200 quickly to acknowledge receipt
+    return jsonify({"received": True}), 200
+
+def handle_claim_accepted(data):
+    claim_id = data["claim_id"]
+    print(f"Claim {claim_id} accepted by clearinghouse")
+    # Update your database, notify users, etc.
+
+def handle_claim_rejected(data):
+    claim_id = data["claim_id"]
+    reasons = data["rejection_reasons"]
+    print(f"Claim {claim_id} rejected: {reasons}")
+    # Alert staff, queue for correction, etc.
+
+def handle_era_received(data):
+    claim_id = data["claim_id"]
+    era_id = data["era_id"]
+    print(f"ERA {era_id} received for claim {claim_id}")
+    # Fetch ERA details, update accounting, etc.
+```
+
+```ruby Ruby (Sinatra)
+require 'sinatra'
+require 'json'
+require 'openssl'
+
+WEBHOOK_SECRET = "whsec_your_signing_secret"
+
+def verify_signature(payload, signature, timestamp)
+  signed_payload = "#{timestamp}.#{payload}"
+  expected = OpenSSL::HMAC.hexdigest('sha256', WEBHOOK_SECRET, signed_payload)
+  Rack::Utils.secure_compare(expected, signature)
+end
+
+post '/webhooks/insurance' do
+  payload = request.body.read
+  signature = request.env['HTTP_X_SIGNATURE']
+  timestamp = request.env['HTTP_X_TIMESTAMP']
+  
+  unless verify_signature(payload, signature, timestamp)
+    halt 401, { error: 'Invalid signature' }.to_json
+  end
+  
+  event = JSON.parse(payload)
+  
+  case event['type']
+  when 'claim.accepted'
+    handle_claim_accepted(event['data'])
+  when 'claim.rejected'
+    handle_claim_rejected(event['data'])
+  when 'era.received'
+    handle_era_received(event['data'])
+  end
+  
+  { received: true }.to_json
+end
+
+def handle_claim_accepted(data)
+  puts "Claim #{data['claim_id']} accepted"
+end
+
+def handle_claim_rejected(data)
+  puts "Claim #{data['claim_id']} rejected: #{data['rejection_reasons']}"
+end
+
+def handle_era_received(data)
+  puts "ERA #{data['era_id']} received for claim #{data['claim_id']}"
+end
+```
+
+```javascript Node.js (Express)
+const express = require('express');
+const crypto = require('crypto');
+
+const app = express();
+const WEBHOOK_SECRET = 'whsec_your_signing_secret';
+
+app.use(express.json({
+  verify: (req, res, buf) => {
+    req.rawBody = buf.toString();
+  }
+}));
+
+function verifySignature(payload, signature, timestamp) {
+  const signedPayload = `${timestamp}.${payload}`;
+  const expectedSignature = crypto
+    .createHmac('sha256', WEBHOOK_SECRET)
+    .update(signedPayload)
+    .digest('hex');
+  return crypto.timingSafeEqual(
+    Buffer.from(signature),
+    Buffer.from(expectedSignature)
+  );
+}
+
+app.post('/webhooks/insurance', (req, res) => {
+  const signature = req.headers['x-signature'];
+  const timestamp = req.headers['x-timestamp'];
+  
+  if (!verifySignature(req.rawBody, signature, timestamp)) {
+    return res.status(401).json({ error: 'Invalid signature' });
+  }
+  
+  const event = req.body;
+  
+  switch (event.type) {
+    case 'claim.accepted':
+      handleClaimAccepted(event.data);
+      break;
+    case 'claim.rejected':
+      handleClaimRejected(event.data);
+      break;
+    case 'era.received':
+      handleEraReceived(event.data);
+      break;
+  }
+  
+  res.json({ received: true });
+});
+
+function handleClaimAccepted(data) {
+  console.log(`Claim ${data.claim_id} accepted`);
+}
+
+function handleClaimRejected(data) {
+  console.log(`Claim ${data.claim_id} rejected:`, data.rejection_reasons);
+}
+
+function handleEraReceived(data) {
+  console.log(`ERA ${data.era_id} received for claim ${data.claim_id}`);
+}
+
+app.listen(3000);
+```
+</CodeGroup>
+
+## Signature Verification
+
+Every webhook includes headers for signature verification:
+
+| Header | Description |
+|--------|-------------|
+| `X-Signature` | HMAC-SHA256 signature of the payload |
+| `X-Timestamp` | Unix timestamp when the webhook was sent |
+
+The signature is computed as:
+
+```
+HMAC-SHA256(webhook_secret, "${timestamp}.${payload}")
+```
+
+<Warning>
+  Always verify webhook signatures before processing. This prevents attackers from sending fake webhook events to your endpoint.
+</Warning>
+
+### Preventing Replay Attacks
+
+Check that the timestamp is recent (within 5 minutes):
+
+```python
+import time
+
+def is_timestamp_valid(timestamp, tolerance=300):
+    """Check if timestamp is within tolerance seconds of now."""
+    current_time = int(time.time())
+    webhook_time = int(timestamp)
+    return abs(current_time - webhook_time) <= tolerance
+```
+
+## Event Payloads
+
+### claim.submitted
+
+Sent immediately when a claim is received by the API.
+
+```json
+{
+  "id": "evt_abc123",
+  "type": "claim.submitted",
+  "created_at": "2026-01-28T10:35:00Z",
+  "data": {
+    "claim_id": "clm_xyz789",
+    "status": "submitted",
+    "payer_id": "BCBSIL",
+    "total_charge": 150.00,
+    "submitted_at": "2026-01-28T10:35:00Z"
+  }
+}
+```
+
+### claim.accepted
+
+Sent when the clearinghouse accepts the claim for routing.
+
+```json
+{
+  "id": "evt_def456",
+  "type": "claim.accepted",
+  "created_at": "2026-01-28T10:36:00Z",
+  "data": {
+    "claim_id": "clm_xyz789",
+    "status": "accepted",
+    "clearinghouse_reference": "CH-2026012800001",
+    "accepted_at": "2026-01-28T10:36:00Z"
+  }
+}
+```
+
+### claim.rejected
+
+Sent when the clearinghouse or payer rejects the claim.
+
+```json
+{
+  "id": "evt_ghi789",
+  "type": "claim.rejected",
+  "created_at": "2026-01-28T10:36:00Z",
+  "data": {
+    "claim_id": "clm_xyz789",
+    "status": "rejected",
+    "rejection_reasons": [
+      {
+        "code": "A1",
+        "message": "Missing or invalid subscriber identification",
+        "location": "subscriber.member_id"
+      },
+      {
+        "code": "B2",
+        "message": "Invalid payer ID",
+        "location": "payer_id"
+      }
+    ],
+    "rejected_at": "2026-01-28T10:36:00Z"
+  }
+}
+```
+
+### era.received
+
+Sent when the Electronic Remittance Advice (835) is available.
+
+```json
+{
+  "id": "evt_jkl012",
+  "type": "era.received",
+  "created_at": "2026-02-05T14:00:00Z",
+  "data": {
+    "claim_id": "clm_xyz789",
+    "era_id": "era_mno345",
+    "payer_id": "BCBSIL",
+    "payment_amount": 120.00,
+    "patient_responsibility": 30.00,
+    "check_date": "2026-02-05",
+    "received_at": "2026-02-05T14:00:00Z"
+  }
+}
+```
+
+## Retry Policy
+
+If your endpoint doesn't respond with a `2xx` status code, we retry the webhook:
+
+| Attempt | Delay |
+|---------|-------|
+| 1 | Immediate |
+| 2 | 5 minutes |
+| 3 | 30 minutes |
+| 4 | 2 hours |
+| 5 | 24 hours |
+
+After 5 failed attempts, the webhook is marked as failed. You can view failed webhooks in the dashboard and manually retry them.
+
+<Note>
+  Your endpoint must respond within 30 seconds. For long-running processing, acknowledge the webhook immediately and process asynchronously.
+</Note>
+
+## Best Practices
+
+<AccordionGroup>
+  <Accordion title="Return 200 quickly">
+    Acknowledge receipt immediately and process events asynchronously. Long processing times cause timeouts and retries.
+    
+    ```python
+    @app.route("/webhooks/insurance", methods=["POST"])
+    def handle_webhook():
+        event = request.json
+        
+        # Queue for async processing
+        queue.enqueue(process_webhook, event)
+        
+        # Return immediately
+        return jsonify({"received": True}), 200
+    ```
+  </Accordion>
+  
+  <Accordion title="Handle duplicates idempotently">
+    Webhooks may be delivered more than once. Use the event `id` to deduplicate:
+    
+    ```python
+    def process_webhook(event):
+        event_id = event["id"]
+        
+        # Check if already processed
+        if redis.sismember("processed_events", event_id):
+            return  # Already handled
+        
+        # Process the event
+        handle_event(event)
+        
+        # Mark as processed
+        redis.sadd("processed_events", event_id)
+    ```
+  </Accordion>
+  
+  <Accordion title="Use HTTPS endpoints">
+    Webhook URLs must use HTTPS. HTTP endpoints will be rejected to protect PHI in transit.
+  </Accordion>
+  
+  <Accordion title="Log webhook payloads">
+    Log incoming webhooks for debugging and audit purposes. Mask PHI in logs as appropriate.
+  </Accordion>
+  
+  <Accordion title="Monitor webhook health">
+    Track webhook delivery success rates. Set up alerts for repeated failures that might indicate endpoint issues.
+  </Accordion>
+</AccordionGroup>
+
+## Testing Webhooks
+
+### Sandbox Events
+
+In sandbox mode, you can trigger test webhook events:
+
+```bash
+curl -X POST https://sandbox.api.insuranceplatform.example/v1/webhooks/test \
+  -H "Authorization: Bearer sk_test_abc123def456" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "event_type": "claim.accepted",
+    "claim_id": "clm_test123"
+  }'
+```
+
+### Local Development
+
+Use a tunneling service like ngrok to expose your local endpoint:
+
+```bash
+# Start ngrok tunnel
+ngrok http 3000
+
+# Register the ngrok URL as your webhook endpoint
+curl -X POST https://sandbox.api.insuranceplatform.example/v1/webhooks \
+  -H "Authorization: Bearer sk_test_abc123def456" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://abc123.ngrok.io/webhooks/insurance",
+    "events": ["claim.accepted", "claim.rejected", "era.received"]
+  }'
+```

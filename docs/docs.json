@@ -1,0 +1,80 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Insurance Platform API",
+  "colors": {
+    "primary": "#0055FF",
+    "light": "#3377FF",
+    "dark": "#0044CC"
+  },
+  "favicon": "/favicon.svg",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "pages": [
+              "introduction",
+              "authentication"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/submitting-claim",
+              "guides/handling-webhooks"
+            ]
+          },
+          {
+            "group": "Events",
+            "pages": [
+              "webhooks"
+            ]
+          },
+          {
+            "group": "Resources",
+            "pages": [
+              "errors"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Eligibility",
+            "pages": [
+              "api-reference/eligibility"
+            ]
+          },
+          {
+            "group": "Claims",
+            "pages": [
+              "api-reference/claims"
+            ]
+          },
+          {
+            "group": "Remittance",
+            "pages": [
+              "api-reference/remittance"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg"
+  },
+  "navbar": {},
+  "footer": {
+    "copyright": "This is a sample API documentation site created by John Koht to demonstrate documentation patterns for insurance platform integrations."
+  },
+  "feedback": {
+    "thumbsRating": false
+  }
+}

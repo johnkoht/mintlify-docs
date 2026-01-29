@@ -1,0 +1,408 @@
+---
+title: "Webhooks"
+description: "Real-time event notifications for claim lifecycle events"
+---
+
+Webhooks deliver real-time notifications to your application when events occur in the Insurance Platform API. Instead of polling for changes, your server receives HTTP POST requests with event data.
+
+## Event Types
+
+| Event | Description |
+|-------|-------------|
+| `claim.submitted` | Claim received by the API |
+| `claim.accepted` | Clearinghouse accepted the claim |
+| `claim.rejected` | Clearinghouse or payer rejected the claim |
+| `era.received` | Electronic Remittance Advice is available |
+
+## Event Object
+
+All webhook events share a common structure:
+
+```json
+{
+  "id": "evt_abc123def456",
+  "type": "claim.accepted",
+  "created_at": "2026-01-28T10:36:00Z",
+  "data": {
+    // Event-specific data
+  }
+}
+```
+
+<ResponseField name="id" type="string">
+  Unique identifier for the event. Use this for idempotency.
+</ResponseField>
+
+<ResponseField name="type" type="string">
+  The event type (e.g., `claim.accepted`).
+</ResponseField>
+
+<ResponseField name="created_at" type="string">
+  ISO 8601 timestamp when the event occurred.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Event-specific payload data.
+</ResponseField>
+
+---
+
+## claim.submitted
+
+Sent immediately when a claim is received and validated by the API.
+
+```json
+{
+  "id": "evt_sub001",
+  "type": "claim.submitted",
+  "created_at": "2026-01-28T10:35:00Z",
+  "data": {
+    "claim_id": "clm_xyz789abc123",
+    "status": "submitted",
+    "payer": {
+      "id": "BCBSIL",
+      "name": "Blue Cross Blue Shield of Illinois"
+    },
+    "billing_provider": {
+      "npi": "1234567890",
+      "name": "Jane Smith, LCSW"
+    },
+    "subscriber": {
+      "member_id": "XYZ123456",
+      "first_name": "John",
+      "last_name": "Doe"
+    },
+    "total_charge": 150.00,
+    "submitted_at": "2026-01-28T10:35:00Z"
+  }
+}
+```
+
+---
+
+## claim.accepted
+
+Sent when the clearinghouse validates and accepts the claim for routing to the payer.
+
+```json
+{
+  "id": "evt_acc002",
+  "type": "claim.accepted",
+  "created_at": "2026-01-28T10:36:00Z",
+  "data": {
+    "claim_id": "clm_xyz789abc123",
+    "status": "accepted",
+    "clearinghouse_reference": "CH-2026012800001",
+    "payer": {
+      "id": "BCBSIL",
+      "name": "Blue Cross Blue Shield of Illinois"
+    },
+    "accepted_at": "2026-01-28T10:36:00Z"
+  }
+}
+```
+
+---
+
+## claim.rejected
+
+Sent when the clearinghouse or payer rejects the claim. Includes rejection reasons for correction and resubmission.
+
+```json
+{
+  "id": "evt_rej003",
+  "type": "claim.rejected",
+  "created_at": "2026-01-28T10:36:00Z",
+  "data": {
+    "claim_id": "clm_xyz789abc123",
+    "status": "rejected",
+    "clearinghouse_reference": "CH-2026012800001",
+    "payer": {
+      "id": "BCBSIL",
+      "name": "Blue Cross Blue Shield of Illinois"
+    },
+    "rejection_reasons": [
+      {
+        "code": "A1",
+        "message": "Missing or invalid subscriber identification",
+        "location": "subscriber.member_id",
+        "severity": "error"
+      },
+      {
+        "code": "B16",
+        "message": "Invalid diagnosis code format",
+        "location": "claim.diagnosis_codes[0]",
+        "severity": "error"
+      }
+    ],
+    "rejected_at": "2026-01-28T10:36:00Z"
+  }
+}
+```
+
+### Rejection Reason Object
+
+<ResponseField name="code" type="string">
+  Clearinghouse or payer rejection code.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Human-readable description of the rejection.
+</ResponseField>
+
+<ResponseField name="location" type="string">
+  JSON path to the field that caused the rejection.
+</ResponseField>
+
+<ResponseField name="severity" type="string">
+  `error` (must fix) or `warning` (informational).
+</ResponseField>
+
+<Warning>
+  When a claim is rejected, you must correct the issues and submit a new claim. Rejected claims cannot be modified.
+</Warning>
+
+---
+
+## era.received
+
+Sent when the Electronic Remittance Advice (835) is available for a claim.
+
+```json
+{
+  "id": "evt_era004",
+  "type": "era.received",
+  "created_at": "2026-02-05T14:00:00Z",
+  "data": {
+    "claim_id": "clm_xyz789abc123",
+    "era_id": "era_ghi012jkl345",
+    "payer": {
+      "id": "BCBSIL",
+      "name": "Blue Cross Blue Shield of Illinois"
+    },
+    "summary": {
+      "billed_amount": 150.00,
+      "allowed_amount": 150.00,
+      "paid_amount": 120.00,
+      "patient_responsibility": 30.00
+    },
+    "check_number": "1234567890",
+    "check_date": "2026-02-05",
+    "payment_method": "EFT",
+    "received_at": "2026-02-05T14:00:00Z"
+  }
+}
+```
+
+<Note>
+  The webhook includes a payment summary. Retrieve the full ERA details using `GET /claims/{id}/era` for complete adjustment and service line information.
+</Note>
+
+---
+
+## Webhook Configuration
+
+### Registering a Webhook Endpoint
+
+```bash
+curl -X POST https://api.insuranceplatform.example/v1/webhooks \
+  -H "Authorization: Bearer sk_live_abc123def456" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://yourapp.example/webhooks/insurance",
+    "events": ["claim.submitted", "claim.accepted", "claim.rejected", "era.received"],
+    "description": "Production webhook endpoint"
+  }'
+```
+
+### Response
+
+```json
+{
+  "id": "wh_endpoint_abc123",
+  "url": "https://yourapp.example/webhooks/insurance",
+  "events": ["claim.submitted", "claim.accepted", "claim.rejected", "era.received"],
+  "secret": "whsec_abc123def456ghi789",
+  "status": "active",
+  "created_at": "2026-01-28T09:00:00Z"
+}
+```
+
+<Warning>
+  Store the `secret` securely—it's only shown once. Use it to verify webhook signatures.
+</Warning>
+
+### Listing Webhook Endpoints
+
+```bash
+curl https://api.insuranceplatform.example/v1/webhooks \
+  -H "Authorization: Bearer sk_live_abc123def456"
+```
+
+### Deleting a Webhook Endpoint
+
+```bash
+curl -X DELETE https://api.insuranceplatform.example/v1/webhooks/wh_endpoint_abc123 \
+  -H "Authorization: Bearer sk_live_abc123def456"
+```
+
+---
+
+## Security
+
+### Signature Verification
+
+Every webhook includes security headers for verification:
+
+| Header | Description |
+|--------|-------------|
+| `X-Webhook-ID` | Unique ID matching the event `id` |
+| `X-Timestamp` | Unix timestamp when sent |
+| `X-Signature` | HMAC-SHA256 signature |
+
+The signature is computed as:
+
+```
+HMAC-SHA256(secret, "${timestamp}.${json_body}")
+```
+
+### Verification Example
+
+```python
+import hmac
+import hashlib
+import time
+
+def verify_webhook(payload: str, signature: str, timestamp: str, secret: str) -> bool:
+    # Check timestamp is recent (within 5 minutes)
+    current_time = int(time.time())
+    webhook_time = int(timestamp)
+    if abs(current_time - webhook_time) > 300:
+        return False  # Replay attack prevention
+    
+    # Compute expected signature
+    signed_payload = f"{timestamp}.{payload}"
+    expected = hmac.new(
+        secret.encode(),
+        signed_payload.encode(),
+        hashlib.sha256
+    ).hexdigest()
+    
+    # Constant-time comparison
+    return hmac.compare_digest(signature, expected)
+```
+
+<Warning>
+  Always verify signatures before processing webhooks. This prevents attackers from sending fake events to your endpoint.
+</Warning>
+
+---
+
+## Retry Policy
+
+If your endpoint doesn't return a `2xx` response, we retry with exponential backoff:
+
+| Attempt | Delay After Failure |
+|---------|---------------------|
+| 1 | Immediate |
+| 2 | 5 minutes |
+| 3 | 30 minutes |
+| 4 | 2 hours |
+| 5 | 24 hours |
+
+After 5 failed attempts, the webhook is marked as failed. Failed webhooks can be viewed and manually retried from the dashboard.
+
+### Timeout
+
+Your endpoint must respond within **30 seconds**. For longer processing:
+
+1. Acknowledge immediately with `200 OK`
+2. Queue the event for async processing
+3. Process in the background
+
+```python
+@app.route("/webhooks/insurance", methods=["POST"])
+def webhook_handler():
+    event = request.json
+    
+    # Queue for background processing
+    task_queue.enqueue(process_insurance_event, event)
+    
+    # Acknowledge immediately
+    return {"received": True}, 200
+```
+
+---
+
+## Best Practices
+
+<AccordionGroup>
+  <Accordion title="Handle events idempotently">
+    Webhooks may be delivered more than once. Use the event `id` to deduplicate:
+    
+    ```python
+    def process_event(event):
+        event_id = event["id"]
+        
+        if already_processed(event_id):
+            return  # Skip duplicate
+        
+        handle_event(event)
+        mark_processed(event_id)
+    ```
+  </Accordion>
+  
+  <Accordion title="Process asynchronously">
+    Don't perform long-running operations in the webhook handler. Acknowledge quickly and process in the background to avoid timeouts and retries.
+  </Accordion>
+  
+  <Accordion title="Use HTTPS">
+    Webhook endpoints must use HTTPS. HTTP URLs will be rejected to protect PHI.
+  </Accordion>
+  
+  <Accordion title="Monitor delivery">
+    Track webhook success rates. Repeated failures may indicate endpoint issues that could cause you to miss important events.
+  </Accordion>
+  
+  <Accordion title="Handle all event types">
+    Even if you only care about certain events, gracefully handle unknown event types. We may add new events in the future.
+    
+    ```python
+    event_handlers = {
+        "claim.accepted": handle_accepted,
+        "claim.rejected": handle_rejected,
+        "era.received": handle_era,
+    }
+    
+    handler = event_handlers.get(event["type"], handle_unknown)
+    handler(event["data"])
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Testing
+
+### Trigger Test Events
+
+In sandbox mode, trigger test webhooks to your endpoint:
+
+```bash
+curl -X POST https://sandbox.api.insuranceplatform.example/v1/webhooks/test \
+  -H "Authorization: Bearer sk_test_abc123def456" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "event_type": "claim.accepted",
+    "claim_id": "clm_test123"
+  }'
+```
+
+### Local Development
+
+Use ngrok or similar tools to expose your local server:
+
+```bash
+ngrok http 3000
+# Use the HTTPS URL as your webhook endpoint
+```

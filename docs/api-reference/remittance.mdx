@@ -1,0 +1,404 @@
+---
+title: "Remittance (ERA)"
+description: "Retrieve Electronic Remittance Advice for processed claims"
+---
+
+## Get ERA
+
+<ParamField path="GET" body="/claims/{id}/era">
+  Retrieve the Electronic Remittance Advice (835) for a claim that has been adjudicated.
+</ParamField>
+
+The ERA contains payment details including the amount paid, patient responsibility, and any adjustments or denials.
+
+### Request
+
+```bash
+GET /v1/claims/{id}/era
+```
+
+<ParamField path="id" type="string" required>
+  The unique claim identifier.
+</ParamField>
+
+### Response
+
+<ResponseField name="id" type="string">
+  Unique ERA identifier.
+</ResponseField>
+
+<ResponseField name="claim_id" type="string">
+  The associated claim identifier.
+</ResponseField>
+
+<ResponseField name="payer" type="object">
+  <Expandable title="payer object">
+    <ResponseField name="id" type="string">
+      Payer identifier.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Payer name.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="check_number" type="string">
+  Check or EFT reference number.
+</ResponseField>
+
+<ResponseField name="check_date" type="string">
+  Date the payment was issued in `YYYY-MM-DD` format.
+</ResponseField>
+
+<ResponseField name="payment" type="object">
+  <Expandable title="payment object">
+    <ResponseField name="amount" type="number">
+      Total payment amount in dollars.
+    </ResponseField>
+    <ResponseField name="method" type="string">
+      Payment method: `check`, `EFT`, or `virtual_card`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="claim_payment" type="object">
+  Payment details for this specific claim.
+  
+  <Expandable title="claim_payment object">
+    <ResponseField name="billed_amount" type="number">
+      Amount billed on the claim.
+    </ResponseField>
+    <ResponseField name="allowed_amount" type="number">
+      Allowed amount per the payer's fee schedule.
+    </ResponseField>
+    <ResponseField name="paid_amount" type="number">
+      Amount paid by the payer.
+    </ResponseField>
+    <ResponseField name="patient_responsibility" type="number">
+      Amount the patient owes (copay, coinsurance, deductible).
+    </ResponseField>
+    <ResponseField name="adjustments" type="array">
+      Array of adjustment objects.
+      
+      <Expandable title="adjustment object">
+        <ResponseField name="group_code" type="string">
+          Adjustment group: `PR` (Patient Responsibility), `CO` (Contractual Obligation), `CR` (Correction/Reversal), `OA` (Other Adjustment).
+        </ResponseField>
+        <ResponseField name="reason_code" type="string">
+          CARC (Claim Adjustment Reason Code).
+        </ResponseField>
+        <ResponseField name="reason" type="string">
+          Human-readable description.
+        </ResponseField>
+        <ResponseField name="amount" type="number">
+          Adjustment amount.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="service_lines" type="array">
+  Payment details for each service line.
+  
+  <Expandable title="service_line object">
+    <ResponseField name="procedure_code" type="string">
+      CPT/HCPCS code.
+    </ResponseField>
+    <ResponseField name="modifier" type="string">
+      Procedure modifier if applicable.
+    </ResponseField>
+    <ResponseField name="service_date" type="string">
+      Date of service.
+    </ResponseField>
+    <ResponseField name="billed_amount" type="number">
+      Amount billed for this service.
+    </ResponseField>
+    <ResponseField name="allowed_amount" type="number">
+      Allowed amount for this service.
+    </ResponseField>
+    <ResponseField name="paid_amount" type="number">
+      Amount paid for this service.
+    </ResponseField>
+    <ResponseField name="adjustments" type="array">
+      Service-line-level adjustments.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="remark_codes" type="array">
+  RARC (Remittance Advice Remark Codes) providing additional information.
+  
+  <Expandable title="remark_code object">
+    <ResponseField name="code" type="string">
+      The remark code.
+    </ResponseField>
+    <ResponseField name="message" type="string">
+      Description of the remark.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="created_at" type="string">
+  ISO 8601 timestamp when the ERA was received.
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+```bash cURL
+curl https://api.insuranceplatform.example/v1/claims/clm_xyz789abc123/era \
+  -H "Authorization: Bearer sk_live_abc123def456"
+```
+
+```python Python
+response = requests.get(
+    "https://api.insuranceplatform.example/v1/claims/clm_xyz789abc123/era",
+    headers={"Authorization": "Bearer sk_live_abc123def456"}
+)
+
+era = response.json()
+print(f"Paid: ${era['payment']['amount']}")
+print(f"Patient owes: ${era['claim_payment']['patient_responsibility']}")
+```
+
+```ruby Ruby
+uri = URI("https://api.insuranceplatform.example/v1/claims/clm_xyz789abc123/era")
+http = Net::HTTP.new(uri.host, uri.port)
+http.use_ssl = true
+
+request = Net::HTTP::Get.new(uri)
+request["Authorization"] = "Bearer sk_live_abc123def456"
+
+response = http.request(request)
+era = JSON.parse(response.body)
+```
+</CodeGroup>
+
+### Response
+
+```json
+{
+  "id": "era_ghi012jkl345",
+  "claim_id": "clm_xyz789abc123",
+  "payer": {
+    "id": "BCBSIL",
+    "name": "Blue Cross Blue Shield of Illinois"
+  },
+  "check_number": "1234567890",
+  "check_date": "2026-02-05",
+  "payment": {
+    "amount": 120.00,
+    "method": "EFT"
+  },
+  "claim_payment": {
+    "billed_amount": 150.00,
+    "allowed_amount": 150.00,
+    "paid_amount": 120.00,
+    "patient_responsibility": 30.00,
+    "adjustments": [
+      {
+        "group_code": "PR",
+        "reason_code": "3",
+        "reason": "Co-pay amount",
+        "amount": 30.00
+      }
+    ]
+  },
+  "service_lines": [
+    {
+      "procedure_code": "90834",
+      "modifier": null,
+      "service_date": "2026-01-27",
+      "billed_amount": 150.00,
+      "allowed_amount": 150.00,
+      "paid_amount": 120.00,
+      "adjustments": [
+        {
+          "group_code": "PR",
+          "reason_code": "3",
+          "reason": "Co-pay amount",
+          "amount": 30.00
+        }
+      ]
+    }
+  ],
+  "remark_codes": [],
+  "created_at": "2026-02-05T14:00:00Z"
+}
+```
+
+---
+
+## Understanding Adjustments
+
+Adjustments explain why the paid amount differs from the billed amount.
+
+### Adjustment Group Codes
+
+| Code | Name | Description |
+|------|------|-------------|
+| `PR` | Patient Responsibility | Amount the patient must pay |
+| `CO` | Contractual Obligation | Discount per contract (write-off) |
+| `CR` | Correction/Reversal | Correction to a previous payment |
+| `OA` | Other Adjustment | Other payer adjustments |
+
+### Common Reason Codes (CARC)
+
+| Code | Description |
+|------|-------------|
+| `1` | Deductible |
+| `2` | Coinsurance |
+| `3` | Co-pay |
+| `4` | Procedure not covered |
+| `16` | Claim lacks information |
+| `18` | Duplicate claim |
+| `22` | Coordination of benefits |
+| `45` | Charge exceeds fee schedule |
+| `96` | Non-covered charges |
+| `97` | Benefit maximum reached |
+
+### Example: Partial Payment with Deductible
+
+```json
+{
+  "claim_payment": {
+    "billed_amount": 150.00,
+    "allowed_amount": 150.00,
+    "paid_amount": 70.00,
+    "patient_responsibility": 80.00,
+    "adjustments": [
+      {
+        "group_code": "PR",
+        "reason_code": "1",
+        "reason": "Deductible",
+        "amount": 50.00
+      },
+      {
+        "group_code": "PR",
+        "reason_code": "3",
+        "reason": "Co-pay amount",
+        "amount": 30.00
+      }
+    ]
+  }
+}
+```
+
+### Example: Contractual Write-off
+
+```json
+{
+  "claim_payment": {
+    "billed_amount": 200.00,
+    "allowed_amount": 150.00,
+    "paid_amount": 120.00,
+    "patient_responsibility": 30.00,
+    "adjustments": [
+      {
+        "group_code": "CO",
+        "reason_code": "45",
+        "reason": "Charge exceeds fee schedule",
+        "amount": 50.00
+      },
+      {
+        "group_code": "PR",
+        "reason_code": "3",
+        "reason": "Co-pay amount",
+        "amount": 30.00
+      }
+    ]
+  }
+}
+```
+
+---
+
+## Denied Claims
+
+When a claim is denied, the ERA shows zero payment with denial reason codes.
+
+### Example: Denied Claim
+
+```json
+{
+  "id": "era_denied123",
+  "claim_id": "clm_denied456",
+  "payer": {
+    "id": "BCBSIL",
+    "name": "Blue Cross Blue Shield of Illinois"
+  },
+  "check_number": null,
+  "check_date": null,
+  "payment": {
+    "amount": 0.00,
+    "method": null
+  },
+  "claim_payment": {
+    "billed_amount": 150.00,
+    "allowed_amount": 0.00,
+    "paid_amount": 0.00,
+    "patient_responsibility": 0.00,
+    "adjustments": [
+      {
+        "group_code": "CO",
+        "reason_code": "4",
+        "reason": "The procedure code is inconsistent with the modifier used or a required modifier is missing",
+        "amount": 150.00
+      }
+    ]
+  },
+  "service_lines": [
+    {
+      "procedure_code": "90834",
+      "modifier": null,
+      "service_date": "2026-01-27",
+      "billed_amount": 150.00,
+      "allowed_amount": 0.00,
+      "paid_amount": 0.00,
+      "adjustments": [
+        {
+          "group_code": "CO",
+          "reason_code": "4",
+          "reason": "The procedure code is inconsistent with the modifier used",
+          "amount": 150.00
+        }
+      ]
+    }
+  ],
+  "remark_codes": [
+    {
+      "code": "N130",
+      "message": "Consult our provider website for additional information"
+    }
+  ],
+  "created_at": "2026-02-05T14:00:00Z"
+}
+```
+
+<Note>
+  For denied claims, review the adjustment reason codes and remark codes to understand why the claim was denied. You may need to correct and resubmit the claim or appeal the decision.
+</Note>
+
+---
+
+## Errors
+
+| Code | Description |
+|------|-------------|
+| `claim_not_found` | No claim found with the given ID |
+| `era_not_available` | ERA has not been received yet |
+
+```json
+{
+  "error": {
+    "code": "era_not_available",
+    "message": "The ERA for this claim has not been received yet. Check the claim status.",
+    "documentation_url": "https://docs.insuranceplatform.example/errors#era_not_available"
+  }
+}
+```
+
+<Tip>
+  Subscribe to the `era.received` webhook to be notified when an ERA becomes available instead of polling this endpoint.
+</Tip>

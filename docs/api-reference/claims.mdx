@@ -1,0 +1,526 @@
+---
+title: "Claims"
+description: "Submit, retrieve, and track healthcare claims"
+---
+
+## Submit a Claim
+
+<ParamField path="POST" body="/claims">
+  Submit a professional claim (837P) to the clearinghouse for routing to the payer.
+</ParamField>
+
+### Request
+
+```bash
+POST /v1/claims
+```
+
+<ParamField body="payer_id" type="string" required>
+  The unique identifier for the payer receiving the claim.
+</ParamField>
+
+<ParamField body="billing_provider" type="object" required>
+  The provider billing for the services.
+  
+  <Expandable title="billing_provider object">
+    <ParamField body="npi" type="string" required>
+      National Provider Identifier (10 digits).
+    </ParamField>
+    <ParamField body="name" type="string" required>
+      Provider or organization name.
+    </ParamField>
+    <ParamField body="tax_id" type="string" required>
+      Tax identification number (EIN or SSN).
+    </ParamField>
+    <ParamField body="taxonomy_code" type="string">
+      Provider taxonomy code (e.g., `101YM0800X` for Mental Health Counselor).
+    </ParamField>
+    <ParamField body="address" type="object" required>
+      <Expandable title="address object">
+        <ParamField body="line1" type="string" required>
+          Street address line 1.
+        </ParamField>
+        <ParamField body="line2" type="string">
+          Street address line 2.
+        </ParamField>
+        <ParamField body="city" type="string" required>
+          City name.
+        </ParamField>
+        <ParamField body="state" type="string" required>
+          Two-letter state code.
+        </ParamField>
+        <ParamField body="postal_code" type="string" required>
+          ZIP code (5 or 9 digits).
+        </ParamField>
+      </Expandable>
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="subscriber" type="object" required>
+  The insurance subscriber (primary insured).
+  
+  <Expandable title="subscriber object">
+    <ParamField body="member_id" type="string" required>
+      Subscriber's member ID.
+    </ParamField>
+    <ParamField body="first_name" type="string" required>
+      Subscriber's first name.
+    </ParamField>
+    <ParamField body="last_name" type="string" required>
+      Subscriber's last name.
+    </ParamField>
+    <ParamField body="date_of_birth" type="string" required>
+      Date of birth in `YYYY-MM-DD` format.
+    </ParamField>
+    <ParamField body="gender" type="string" required>
+      `male`, `female`, or `unknown`.
+    </ParamField>
+    <ParamField body="address" type="object" required>
+      Subscriber's address (same structure as billing_provider.address).
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="patient" type="object">
+  The patient if different from the subscriber. Include relationship to subscriber.
+</ParamField>
+
+<ParamField body="claim" type="object" required>
+  The claim details.
+  
+  <Expandable title="claim object">
+    <ParamField body="place_of_service" type="string" required>
+      Two-digit place of service code. Common values:
+      - `11` - Office
+      - `02` - Telehealth
+      - `12` - Home
+    </ParamField>
+    <ParamField body="diagnosis_codes" type="array" required>
+      Array of ICD-10 diagnosis codes. First code is the primary diagnosis.
+    </ParamField>
+    <ParamField body="service_lines" type="array" required>
+      Array of service line items.
+      
+      <Expandable title="service_line object">
+        <ParamField body="procedure_code" type="string" required>
+          CPT or HCPCS procedure code.
+        </ParamField>
+        <ParamField body="modifier" type="string">
+          Procedure modifier (e.g., `95` for telehealth).
+        </ParamField>
+        <ParamField body="diagnosis_pointer" type="array" required>
+          Array of integers pointing to diagnosis_codes (1-indexed).
+        </ParamField>
+        <ParamField body="service_date" type="string" required>
+          Date of service in `YYYY-MM-DD` format.
+        </ParamField>
+        <ParamField body="units" type="integer" required>
+          Number of units.
+        </ParamField>
+        <ParamField body="charge_amount" type="number" required>
+          Charge amount in dollars.
+        </ParamField>
+      </Expandable>
+    </ParamField>
+    <ParamField body="total_charge" type="number" required>
+      Total charge amount (sum of service line charges).
+    </ParamField>
+    <ParamField body="prior_authorization_number" type="string">
+      Prior authorization number if required.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Response
+
+<ResponseField name="id" type="string">
+  Unique claim identifier. Use this to track the claim.
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  Current claim status: `submitted`, `accepted`, `rejected`, `pending`, `adjudicated`, `paid`, `denied`.
+</ResponseField>
+
+<ResponseField name="clearinghouse_reference" type="string">
+  Reference number assigned by the clearinghouse.
+</ResponseField>
+
+<ResponseField name="created_at" type="string">
+  ISO 8601 timestamp when the claim was created.
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.insuranceplatform.example/v1/claims \
+  -H "Authorization: Bearer sk_live_abc123def456" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "payer_id": "BCBSIL",
+    "billing_provider": {
+      "npi": "1234567890",
+      "name": "Jane Smith, LCSW",
+      "tax_id": "12-3456789",
+      "address": {
+        "line1": "123 Therapy Lane",
+        "city": "Chicago",
+        "state": "IL",
+        "postal_code": "60601"
+      }
+    },
+    "subscriber": {
+      "member_id": "XYZ123456",
+      "first_name": "John",
+      "last_name": "Doe",
+      "date_of_birth": "1985-03-15",
+      "gender": "male",
+      "address": {
+        "line1": "456 Patient Street",
+        "city": "Chicago",
+        "state": "IL",
+        "postal_code": "60602"
+      }
+    },
+    "claim": {
+      "place_of_service": "11",
+      "diagnosis_codes": ["F32.1"],
+      "service_lines": [
+        {
+          "procedure_code": "90834",
+          "diagnosis_pointer": [1],
+          "service_date": "2026-01-27",
+          "units": 1,
+          "charge_amount": 150.00
+        }
+      ],
+      "total_charge": 150.00
+    }
+  }'
+```
+
+```python Python
+import requests
+
+response = requests.post(
+    "https://api.insuranceplatform.example/v1/claims",
+    headers={
+        "Authorization": "Bearer sk_live_abc123def456",
+        "Content-Type": "application/json"
+    },
+    json={
+        "payer_id": "BCBSIL",
+        "billing_provider": {
+            "npi": "1234567890",
+            "name": "Jane Smith, LCSW",
+            "tax_id": "12-3456789",
+            "address": {
+                "line1": "123 Therapy Lane",
+                "city": "Chicago",
+                "state": "IL",
+                "postal_code": "60601"
+            }
+        },
+        "subscriber": {
+            "member_id": "XYZ123456",
+            "first_name": "John",
+            "last_name": "Doe",
+            "date_of_birth": "1985-03-15",
+            "gender": "male",
+            "address": {
+                "line1": "456 Patient Street",
+                "city": "Chicago",
+                "state": "IL",
+                "postal_code": "60602"
+            }
+        },
+        "claim": {
+            "place_of_service": "11",
+            "diagnosis_codes": ["F32.1"],
+            "service_lines": [
+                {
+                    "procedure_code": "90834",
+                    "diagnosis_pointer": [1],
+                    "service_date": "2026-01-27",
+                    "units": 1,
+                    "charge_amount": 150.00
+                }
+            ],
+            "total_charge": 150.00
+        }
+    }
+)
+
+claim = response.json()
+```
+</CodeGroup>
+
+### Response
+
+```json
+{
+  "id": "clm_xyz789abc123",
+  "status": "submitted",
+  "payer": {
+    "id": "BCBSIL",
+    "name": "Blue Cross Blue Shield of Illinois"
+  },
+  "billing_provider": {
+    "npi": "1234567890",
+    "name": "Jane Smith, LCSW"
+  },
+  "subscriber": {
+    "member_id": "XYZ123456",
+    "first_name": "John",
+    "last_name": "Doe"
+  },
+  "claim": {
+    "total_charge": 150.00,
+    "service_lines": [
+      {
+        "procedure_code": "90834",
+        "service_date": "2026-01-27",
+        "charge_amount": 150.00
+      }
+    ]
+  },
+  "clearinghouse_reference": "CH-2026012800001",
+  "created_at": "2026-01-28T10:35:00Z",
+  "updated_at": "2026-01-28T10:35:00Z"
+}
+```
+
+### Errors
+
+| Code | Description |
+|------|-------------|
+| `claim_validation_error` | Required fields missing or invalid |
+| `invalid_payer_id` | Payer ID not recognized |
+| `invalid_npi` | NPI format invalid or not found |
+| `invalid_diagnosis_code` | Diagnosis code not valid ICD-10 |
+| `invalid_procedure_code` | Procedure code not valid CPT/HCPCS |
+
+---
+
+## Retrieve a Claim
+
+<ParamField path="GET" body="/claims/{id}">
+  Retrieve the full details of a submitted claim.
+</ParamField>
+
+### Request
+
+```bash
+GET /v1/claims/{id}
+```
+
+<ParamField path="id" type="string" required>
+  The unique claim identifier.
+</ParamField>
+
+### Example
+
+<CodeGroup>
+```bash cURL
+curl https://api.insuranceplatform.example/v1/claims/clm_xyz789abc123 \
+  -H "Authorization: Bearer sk_live_abc123def456"
+```
+
+```python Python
+response = requests.get(
+    "https://api.insuranceplatform.example/v1/claims/clm_xyz789abc123",
+    headers={"Authorization": "Bearer sk_live_abc123def456"}
+)
+
+claim = response.json()
+```
+</CodeGroup>
+
+### Response
+
+Returns the full claim object as shown in the Submit a Claim response, with updated `status` and `updated_at` fields.
+
+```json
+{
+  "id": "clm_xyz789abc123",
+  "status": "accepted",
+  "payer": {
+    "id": "BCBSIL",
+    "name": "Blue Cross Blue Shield of Illinois"
+  },
+  "billing_provider": {
+    "npi": "1234567890",
+    "name": "Jane Smith, LCSW",
+    "tax_id": "12-3456789",
+    "address": {
+      "line1": "123 Therapy Lane",
+      "city": "Chicago",
+      "state": "IL",
+      "postal_code": "60601"
+    }
+  },
+  "subscriber": {
+    "member_id": "XYZ123456",
+    "first_name": "John",
+    "last_name": "Doe",
+    "date_of_birth": "1985-03-15",
+    "gender": "male"
+  },
+  "claim": {
+    "place_of_service": "11",
+    "diagnosis_codes": ["F32.1"],
+    "total_charge": 150.00,
+    "service_lines": [
+      {
+        "procedure_code": "90834",
+        "diagnosis_pointer": [1],
+        "service_date": "2026-01-27",
+        "units": 1,
+        "charge_amount": 150.00
+      }
+    ]
+  },
+  "clearinghouse_reference": "CH-2026012800001",
+  "payer_claim_number": "CLM2026001234",
+  "created_at": "2026-01-28T10:35:00Z",
+  "updated_at": "2026-01-28T10:36:00Z"
+}
+```
+
+### Errors
+
+| Code | Description |
+|------|-------------|
+| `claim_not_found` | No claim found with the given ID |
+
+---
+
+## Get Claim Status
+
+<ParamField path="GET" body="/claims/{id}/status">
+  Get the current status and status history of a claim.
+</ParamField>
+
+### Request
+
+```bash
+GET /v1/claims/{id}/status
+```
+
+<ParamField path="id" type="string" required>
+  The unique claim identifier.
+</ParamField>
+
+### Example
+
+<CodeGroup>
+```bash cURL
+curl https://api.insuranceplatform.example/v1/claims/clm_xyz789abc123/status \
+  -H "Authorization: Bearer sk_live_abc123def456"
+```
+
+```python Python
+response = requests.get(
+    "https://api.insuranceplatform.example/v1/claims/clm_xyz789abc123/status",
+    headers={"Authorization": "Bearer sk_live_abc123def456"}
+)
+
+status = response.json()
+```
+</CodeGroup>
+
+### Response
+
+<ResponseField name="claim_id" type="string">
+  The claim identifier.
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  Current claim status.
+</ResponseField>
+
+<ResponseField name="status_history" type="array">
+  Array of status changes with timestamps.
+</ResponseField>
+
+<ResponseField name="clearinghouse_reference" type="string">
+  Clearinghouse tracking number.
+</ResponseField>
+
+<ResponseField name="payer_claim_number" type="string">
+  Payer's claim reference number (when available).
+</ResponseField>
+
+<ResponseField name="era_available" type="boolean">
+  Whether the ERA is available for retrieval.
+</ResponseField>
+
+<ResponseField name="rejection_reasons" type="array">
+  Array of rejection reasons if status is `rejected`.
+</ResponseField>
+
+```json
+{
+  "claim_id": "clm_xyz789abc123",
+  "status": "accepted",
+  "status_history": [
+    {
+      "status": "submitted",
+      "timestamp": "2026-01-28T10:35:00Z"
+    },
+    {
+      "status": "accepted",
+      "timestamp": "2026-01-28T10:36:00Z",
+      "message": "Claim accepted by clearinghouse"
+    }
+  ],
+  "clearinghouse_reference": "CH-2026012800001",
+  "payer_claim_number": null,
+  "era_available": false,
+  "rejection_reasons": null
+}
+```
+
+### Claim Status Values
+
+| Status | Description |
+|--------|-------------|
+| `submitted` | Claim received by the API |
+| `accepted` | Clearinghouse accepted for payer routing |
+| `rejected` | Rejected by clearinghouse or payer |
+| `pending` | Under review by the payer |
+| `adjudicated` | Payer has made a decision |
+| `paid` | Payment issued |
+| `denied` | Claim denied by payer |
+
+### Rejected Claim Response
+
+When a claim is rejected, `rejection_reasons` contains details:
+
+```json
+{
+  "claim_id": "clm_xyz789abc123",
+  "status": "rejected",
+  "status_history": [
+    {
+      "status": "submitted",
+      "timestamp": "2026-01-28T10:35:00Z"
+    },
+    {
+      "status": "rejected",
+      "timestamp": "2026-01-28T10:36:00Z"
+    }
+  ],
+  "clearinghouse_reference": "CH-2026012800001",
+  "payer_claim_number": null,
+  "era_available": false,
+  "rejection_reasons": [
+    {
+      "code": "A1",
+      "message": "Missing or invalid subscriber identification",
+      "location": "subscriber.member_id"
+    }
+  ]
+}
+```

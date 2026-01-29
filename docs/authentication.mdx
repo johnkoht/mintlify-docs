@@ -1,0 +1,177 @@
+---
+title: "Authentication"
+description: "Secure your API requests with API keys"
+---
+
+All API requests require authentication using an API key. Include your key in the `Authorization` header as a Bearer token.
+
+## API Keys
+
+```bash
+Authorization: Bearer sk_live_abc123def456...
+```
+
+API keys are prefixed to indicate their environment:
+
+| Prefix | Environment | Purpose |
+|--------|-------------|---------|
+| `sk_live_` | Production | Real claims submitted to payers |
+| `sk_test_` | Sandbox | Test transactions, no real submissions |
+
+<Warning>
+  Never expose your API keys in client-side code, public repositories, or logs. Treat them like passwords.
+</Warning>
+
+## Environments
+
+### Sandbox
+
+Use sandbox mode to develop and test your integration without submitting real claims.
+
+```bash
+# Sandbox endpoint
+https://sandbox.api.insuranceplatform.example/v1
+
+# With sandbox API key
+curl https://sandbox.api.insuranceplatform.example/v1/claims \
+  -H "Authorization: Bearer sk_test_abc123..."
+```
+
+Sandbox mode:
+- Accepts test data and returns simulated responses
+- Does not connect to real clearinghouses or payers
+- Uses test payer IDs (e.g., `TESTPAYER01`)
+- Simulates various response scenarios (accepted, rejected, pending)
+
+### Production
+
+Production mode submits real claims through clearinghouse connections.
+
+```bash
+# Production endpoint
+https://api.insuranceplatform.example/v1
+
+# With production API key
+curl https://api.insuranceplatform.example/v1/claims \
+  -H "Authorization: Bearer sk_live_abc123..."
+```
+
+<Note>
+  Production access requires completing our onboarding process, including signing a Business Associate Agreement (BAA).
+</Note>
+
+## Making Authenticated Requests
+
+Every request must include the `Authorization` header:
+
+<CodeGroup>
+```bash cURL
+curl https://api.insuranceplatform.example/v1/claims \
+  -H "Authorization: Bearer sk_live_abc123def456" \
+  -H "Content-Type: application/json"
+```
+
+```python Python
+import requests
+
+headers = {
+    "Authorization": "Bearer sk_live_abc123def456",
+    "Content-Type": "application/json"
+}
+
+response = requests.get(
+    "https://api.insuranceplatform.example/v1/claims",
+    headers=headers
+)
+```
+
+```ruby Ruby
+require 'net/http'
+require 'uri'
+
+uri = URI("https://api.insuranceplatform.example/v1/claims")
+http = Net::HTTP.new(uri.host, uri.port)
+http.use_ssl = true
+
+request = Net::HTTP::Get.new(uri)
+request["Authorization"] = "Bearer sk_live_abc123def456"
+request["Content-Type"] = "application/json"
+
+response = http.request(request)
+```
+</CodeGroup>
+
+## HIPAA Compliance
+
+The Insurance Platform API is designed to handle Protected Health Information (PHI) in compliance with HIPAA regulations.
+
+### Security Requirements
+
+<AccordionGroup>
+  <Accordion title="Encryption in Transit">
+    All API requests must be made over HTTPS. HTTP requests will be rejected. We use TLS 1.2 or higher for all connections.
+  </Accordion>
+  <Accordion title="Encryption at Rest">
+    All PHI stored in our systems is encrypted at rest using AES-256 encryption.
+  </Accordion>
+  <Accordion title="Business Associate Agreement">
+    Production access requires a signed BAA. Contact us to initiate the agreement process.
+  </Accordion>
+  <Accordion title="Audit Logging">
+    All API requests are logged with timestamps, IP addresses, and user identifiers for compliance auditing.
+  </Accordion>
+</AccordionGroup>
+
+## Rate Limits
+
+API requests are rate-limited to ensure fair usage and system stability.
+
+| Plan | Rate Limit |
+|------|------------|
+| Sandbox | 100 requests/minute |
+| Production | 1,000 requests/minute |
+
+When you exceed the rate limit, you'll receive a `429 Too Many Requests` response:
+
+```json
+{
+  "error": {
+    "code": "rate_limit_exceeded",
+    "message": "Too many requests. Please retry after 60 seconds.",
+    "retry_after": 60
+  }
+}
+```
+
+<Tip>
+  Implement exponential backoff in your integration to handle rate limits gracefully.
+</Tip>
+
+## Error Responses
+
+Authentication errors return a `401 Unauthorized` status:
+
+```json
+{
+  "error": {
+    "code": "authentication_failed",
+    "message": "Invalid or missing API key.",
+    "documentation_url": "https://docs.insuranceplatform.example/errors#authentication_failed"
+  }
+}
+```
+
+Common authentication issues:
+
+| Error | Cause |
+|-------|-------|
+| Missing `Authorization` header | No API key provided |
+| Invalid API key format | Key doesn't match `sk_live_` or `sk_test_` pattern |
+| Expired or revoked key | API key has been deactivated |
+| Environment mismatch | Using sandbox key in production or vice versa |
+
+## Next Steps
+
+<Card title="Submit Your First Claim" icon="rocket" href="/guides/submitting-claim">
+  Now that you're authenticated, learn how to submit a claim end-to-end.
+</Card>

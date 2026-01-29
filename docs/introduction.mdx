@@ -1,0 +1,80 @@
+---
+title: "Introduction"
+description: "Connect your healthcare software to clearinghouses and payers"
+---
+
+The **Insurance Platform API** enables healthcare software to submit claims, check eligibility, and receive remittance advice (ERA) through a unified clearinghouse integration layer.
+
+## How It Works
+
+```mermaid
+flowchart LR
+    A[Your Application] --> B[Insurance Platform API]
+    B --> C[Clearinghouse]
+    C --> D[Payer]
+    D --> C
+    C --> B
+    B --> A
+```
+
+Your application connects to our API, and we handle the complexity of routing transactions to the appropriate clearinghouse and payer. You receive standardized responses and webhook notifications regardless of which clearinghouse or payer is involved.
+
+## What You Can Do
+
+<CardGroup cols={2}>
+  <Card title="Check Eligibility" icon="magnifying-glass">
+    Verify patient coverage and benefits in real-time before rendering services.
+  </Card>
+  <Card title="Submit Claims" icon="file-medical">
+    Submit professional claims (837P) to any supported payer through our unified API.
+  </Card>
+  <Card title="Track Status" icon="clock">
+    Monitor claim status throughout the adjudication lifecycle.
+  </Card>
+  <Card title="Receive ERA" icon="file-invoice-dollar">
+    Retrieve Electronic Remittance Advice (835) when payments are processed.
+  </Card>
+</CardGroup>
+
+## Who This Is For
+
+The Insurance Platform API is designed for:
+
+- **EHR vendors** building insurance workflows into their platforms
+- **Practice management systems** automating billing operations
+- **Billing platforms** processing claims on behalf of providers
+- **Healthcare technology companies** integrating with the insurance ecosystem
+
+## Key Concepts
+
+### Clearinghouse
+
+A clearinghouse is an intermediary that routes claims between providers and payers. They validate claim data, translate formats, and aggregate connections to multiple payers. Our API abstracts this complexity—you don't need to manage individual clearinghouse relationships.
+
+### Payer
+
+A payer (insurance company) is the entity that adjudicates and pays claims. Each payer has a unique identifier (`payer_id`) used when submitting transactions.
+
+### EDI Transactions
+
+Healthcare insurance uses Electronic Data Interchange (EDI) standards:
+
+| Transaction | Purpose |
+|-------------|---------|
+| **270/271** | Eligibility inquiry and response |
+| **837** | Claim submission (Professional or Institutional) |
+| **835** | Electronic Remittance Advice (ERA) |
+| **277** | Claim status response |
+
+Our API handles the EDI translation—you work with JSON.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="key" href="/authentication">
+    Set up API keys and learn about environments.
+  </Card>
+  <Card title="Submit Your First Claim" icon="rocket" href="/guides/submitting-claim">
+    Walk through the complete claim submission flow.
+  </Card>
+</CardGroup>

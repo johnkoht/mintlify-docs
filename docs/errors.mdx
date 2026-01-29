@@ -1,0 +1,429 @@
+---
+title: "Errors"
+description: "Error codes, response formats, and troubleshooting"
+---
+
+The Insurance Platform API uses conventional HTTP response codes and returns detailed error information to help you diagnose and fix issues.
+
+## HTTP Status Codes
+
+| Code | Meaning |
+|------|---------|
+| `200` | Success |
+| `201` | Created (new resource) |
+| `400` | Bad Request (validation error) |
+| `401` | Unauthorized (authentication failed) |
+| `403` | Forbidden (insufficient permissions) |
+| `404` | Not Found |
+| `409` | Conflict (duplicate resource) |
+| `422` | Unprocessable Entity (business logic error) |
+| `429` | Too Many Requests (rate limited) |
+| `500` | Internal Server Error |
+| `502` | Bad Gateway (clearinghouse unavailable) |
+| `503` | Service Unavailable |
+
+## Error Response Format
+
+All errors return a consistent JSON structure:
+
+```json
+{
+  "error": {
+    "code": "invalid_request",
+    "message": "A human-readable description of the error.",
+    "documentation_url": "https://docs.insuranceplatform.example/errors#invalid_request",
+    "details": []
+  }
+}
+```
+
+<ResponseField name="code" type="string">
+  A machine-readable error code for programmatic handling.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  A human-readable description of what went wrong.
+</ResponseField>
+
+<ResponseField name="documentation_url" type="string">
+  A link to relevant documentation for this error.
+</ResponseField>
+
+<ResponseField name="details" type="array">
+  Additional details for validation errors, including field-level information.
+</ResponseField>
+
+---
+
+## Error Codes
+
+### Authentication Errors
+
+<AccordionGroup>
+  <Accordion title="authentication_failed">
+    **HTTP 401** - The API key is missing, invalid, or expired.
+    
+    ```json
+    {
+      "error": {
+        "code": "authentication_failed",
+        "message": "Invalid or missing API key.",
+        "documentation_url": "https://docs.insuranceplatform.example/errors#authentication_failed"
+      }
+    }
+    ```
+    
+    **Resolution:**
+    - Ensure the `Authorization` header is present
+    - Verify the API key format: `Bearer sk_live_...` or `Bearer sk_test_...`
+    - Check that the API key hasn't been revoked
+  </Accordion>
+  
+  <Accordion title="environment_mismatch">
+    **HTTP 401** - Using a sandbox key with production endpoint or vice versa.
+    
+    ```json
+    {
+      "error": {
+        "code": "environment_mismatch",
+        "message": "Sandbox API key cannot be used with production endpoint.",
+        "documentation_url": "https://docs.insuranceplatform.example/errors#environment_mismatch"
+      }
+    }
+    ```
+    
+    **Resolution:**
+    - Use `sk_test_` keys with `sandbox.api.insuranceplatform.example`
+    - Use `sk_live_` keys with `api.insuranceplatform.example`
+  </Accordion>
+</AccordionGroup>
+
+### Request Errors
+
+<AccordionGroup>
+  <Accordion title="invalid_request">
+    **HTTP 400** - The request body is malformed or missing required fields.
+    
+    ```json
+    {
+      "error": {
+        "code": "invalid_request",
+        "message": "Request body must be valid JSON.",
+        "documentation_url": "https://docs.insuranceplatform.example/errors#invalid_request"
+      }
+    }
+    ```
+    
+    **Resolution:**
+    - Ensure the request body is valid JSON
+    - Set `Content-Type: application/json` header
+  </Accordion>
+  
+  <Accordion title="rate_limit_exceeded">
+    **HTTP 429** - Too many requests in a short period.
+    
+    ```json
+    {
+      "error": {
+        "code": "rate_limit_exceeded",
+        "message": "Too many requests. Please retry after 60 seconds.",
+        "retry_after": 60,
+        "documentation_url": "https://docs.insuranceplatform.example/errors#rate_limit_exceeded"
+      }
+    }
+    ```
+    
+    **Resolution:**
+    - Wait for the `retry_after` duration before retrying
+    - Implement exponential backoff
+    - Consider batching requests
+  </Accordion>
+</AccordionGroup>
+
+### Validation Errors
+
+<AccordionGroup>
+  <Accordion title="claim_validation_error">
+    **HTTP 400** - The claim data failed validation.
+    
+    ```json
+    {
+      "error": {
+        "code": "claim_validation_error",
+        "message": "Claim validation failed. See details for specific errors.",
+        "documentation_url": "https://docs.insuranceplatform.example/errors#claim_validation_error",
+        "details": [
+          {
+            "field": "subscriber.member_id",
+            "message": "Member ID is required.",
+            "code": "required"
+          },
+          {
+            "field": "claim.diagnosis_codes",
+            "message": "At least one diagnosis code is required.",
+            "code": "required"
+          },
+          {
+            "field": "claim.service_lines[0].charge_amount",
+            "message": "Charge amount must be greater than 0.",
+            "code": "invalid_value"
+          }
+        ]
+      }
+    }
+    ```
+    
+    **Resolution:**
+    - Review each item in `details` array
+    - Fix the indicated fields
+    - Resubmit the request
+  </Accordion>
+  
+  <Accordion title="invalid_payer_id">
+    **HTTP 400** - The payer ID is not recognized.
+    
+    ```json
+    {
+      "error": {
+        "code": "invalid_payer_id",
+        "message": "The payer ID 'INVALID123' is not recognized.",
+        "documentation_url": "https://docs.insuranceplatform.example/errors#invalid_payer_id"
+      }
+    }
+    ```
+    
+    **Resolution:**
+    - Verify the payer ID format
+    - Use the payer directory to find valid payer IDs
+    - Check for typos
+  </Accordion>
+  
+  <Accordion title="invalid_npi">
+    **HTTP 400** - The NPI is invalid or not found.
+    
+    ```json
+    {
+      "error": {
+        "code": "invalid_npi",
+        "message": "The NPI '123456789' is not valid. NPIs must be 10 digits.",
+        "documentation_url": "https://docs.insuranceplatform.example/errors#invalid_npi"
+      }
+    }
+    ```
+    
+    **Resolution:**
+    - Ensure NPI is exactly 10 digits
+    - Verify NPI in NPPES registry
+  </Accordion>
+  
+  <Accordion title="invalid_diagnosis_code">
+    **HTTP 400** - A diagnosis code is not valid ICD-10.
+    
+    ```json
+    {
+      "error": {
+        "code": "invalid_diagnosis_code",
+        "message": "The diagnosis code 'F99.9' is not a valid ICD-10 code.",
+        "documentation_url": "https://docs.insuranceplatform.example/errors#invalid_diagnosis_code"
+      }
+    }
+    ```
+    
+    **Resolution:**
+    - Verify the ICD-10 code format and validity
+    - Use codes to the highest specificity required
+  </Accordion>
+  
+  <Accordion title="invalid_procedure_code">
+    **HTTP 400** - A procedure code is not valid CPT/HCPCS.
+    
+    ```json
+    {
+      "error": {
+        "code": "invalid_procedure_code",
+        "message": "The procedure code '99999' is not a valid CPT/HCPCS code.",
+        "documentation_url": "https://docs.insuranceplatform.example/errors#invalid_procedure_code"
+      }
+    }
+    ```
+    
+    **Resolution:**
+    - Verify CPT/HCPCS code validity
+    - Check for retired or invalid codes
+  </Accordion>
+</AccordionGroup>
+
+### Resource Errors
+
+<AccordionGroup>
+  <Accordion title="claim_not_found">
+    **HTTP 404** - The requested claim does not exist.
+    
+    ```json
+    {
+      "error": {
+        "code": "claim_not_found",
+        "message": "No claim found with ID 'clm_invalid123'.",
+        "documentation_url": "https://docs.insuranceplatform.example/errors#claim_not_found"
+      }
+    }
+    ```
+    
+    **Resolution:**
+    - Verify the claim ID is correct
+    - Ensure you're using the correct environment
+  </Accordion>
+  
+  <Accordion title="era_not_available">
+    **HTTP 404** - ERA has not been received for this claim yet.
+    
+    ```json
+    {
+      "error": {
+        "code": "era_not_available",
+        "message": "The ERA for this claim has not been received yet.",
+        "documentation_url": "https://docs.insuranceplatform.example/errors#era_not_available"
+      }
+    }
+    ```
+    
+    **Resolution:**
+    - Check the claim status first
+    - Wait for the `era.received` webhook
+    - ERAs typically arrive 14-30 days after claim submission
+  </Accordion>
+  
+  <Accordion title="subscriber_not_found">
+    **HTTP 404** - No matching subscriber found during eligibility check.
+    
+    ```json
+    {
+      "error": {
+        "code": "subscriber_not_found",
+        "message": "No subscriber found matching the provided information.",
+        "documentation_url": "https://docs.insuranceplatform.example/errors#subscriber_not_found"
+      }
+    }
+    ```
+    
+    **Resolution:**
+    - Verify member ID matches insurance card exactly
+    - Check subscriber name and date of birth
+    - Confirm the payer ID is correct for this plan
+  </Accordion>
+</AccordionGroup>
+
+### Clearinghouse Errors
+
+<AccordionGroup>
+  <Accordion title="clearinghouse_error">
+    **HTTP 502** - An error occurred at the clearinghouse.
+    
+    ```json
+    {
+      "error": {
+        "code": "clearinghouse_error",
+        "message": "The clearinghouse returned an error. Please try again.",
+        "clearinghouse_code": "CH-500",
+        "documentation_url": "https://docs.insuranceplatform.example/errors#clearinghouse_error"
+      }
+    }
+    ```
+    
+    **Resolution:**
+    - Retry the request after a short delay
+    - If persistent, contact support
+  </Accordion>
+  
+  <Accordion title="payer_timeout">
+    **HTTP 504** - The payer did not respond in time.
+    
+    ```json
+    {
+      "error": {
+        "code": "payer_timeout",
+        "message": "The payer did not respond within the timeout period.",
+        "documentation_url": "https://docs.insuranceplatform.example/errors#payer_timeout"
+      }
+    }
+    ```
+    
+    **Resolution:**
+    - Retry after a few minutes
+    - Some payers have intermittent availability
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Error Handling Best Practices
+
+### Implement Retry Logic
+
+For transient errors (429, 500, 502, 503, 504), implement exponential backoff:
+
+```python
+import time
+import requests
+
+def make_request_with_retry(url, data, max_retries=3):
+    for attempt in range(max_retries):
+        response = requests.post(url, json=data, headers=headers)
+        
+        if response.status_code == 429:
+            retry_after = response.json().get("error", {}).get("retry_after", 60)
+            time.sleep(retry_after)
+            continue
+        
+        if response.status_code >= 500:
+            delay = (2 ** attempt) * 1  # 1, 2, 4 seconds
+            time.sleep(delay)
+            continue
+        
+        return response
+    
+    raise Exception("Max retries exceeded")
+```
+
+### Handle Validation Errors
+
+Parse the `details` array to show users specific field errors:
+
+```python
+def handle_validation_error(error_response):
+    error = error_response.get("error", {})
+    
+    if error.get("code") == "claim_validation_error":
+        for detail in error.get("details", []):
+            field = detail["field"]
+            message = detail["message"]
+            print(f"Error in {field}: {message}")
+```
+
+### Log Errors for Debugging
+
+Always log the full error response for troubleshooting:
+
+```python
+import logging
+
+def handle_api_error(response):
+    logging.error(
+        f"API Error: {response.status_code}",
+        extra={
+            "response_body": response.json(),
+            "request_id": response.headers.get("X-Request-ID")
+        }
+    )
+```
+
+---
+
+## Getting Help
+
+If you encounter persistent errors:
+
+1. Check the [status page](https://status.insuranceplatform.example) for outages
+2. Review the error `documentation_url` for specific guidance
+3. Include the `X-Request-ID` header from the response when contacting support
+4. Provide the full error response body (with PHI redacted)

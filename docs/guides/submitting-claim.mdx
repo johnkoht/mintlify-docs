@@ -1,0 +1,706 @@
+---
+title: "Submitting a Claim"
+description: "Walk through the complete claim submission flow from eligibility to ERA"
+---
+
+This guide walks through the complete lifecycle of submitting a professional claim (837P), from optional eligibility verification through receiving the Electronic Remittance Advice (ERA).
+
+## Overview
+
+```mermaid
+flowchart LR
+    A[Check Eligibility] --> B[Submit Claim]
+    B --> C[Receive Webhook]
+    C --> D[Retrieve ERA]
+```
+
+| Step | Endpoint | Required |
+|------|----------|----------|
+| 1. Check eligibility | `POST /eligibility/check` | Optional |
+| 2. Submit claim | `POST /claims` | Yes |
+| 3. Receive webhook | Webhook callback | Recommended |
+| 4. Retrieve ERA | `GET /claims/{id}/era` | When available |
+
+## Sample Data
+
+Throughout this guide, we'll use this sample data:
+
+| Field | Value |
+|-------|-------|
+| **Payer** | Blue Cross Blue Shield of Illinois |
+| **Payer ID** | `BCBSIL` |
+| **Provider** | Jane Smith, LCSW |
+| **Provider NPI** | `1234567890` |
+| **Patient** | John Doe |
+| **Member ID** | `XYZ123456` |
+| **Service** | Psychotherapy, 45 minutes |
+| **CPT Code** | `90834` |
+| **Charge** | $150.00 |
+
+---
+
+## Step 1: Check Eligibility (Optional)
+
+Before submitting a claim, verify that the patient has active coverage and check their benefits.
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.insuranceplatform.example/v1/eligibility/check \
+  -H "Authorization: Bearer sk_live_abc123def456" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "payer_id": "BCBSIL",
+    "provider": {
+      "npi": "1234567890",
+      "name": "Jane Smith"
+    },
+    "subscriber": {
+      "member_id": "XYZ123456",
+      "first_name": "John",
+      "last_name": "Doe",
+      "date_of_birth": "1985-03-15"
+    },
+    "service_type": "mental_health"
+  }'
+```
+
+```python Python
+import requests
+
+response = requests.post(
+    "https://api.insuranceplatform.example/v1/eligibility/check",
+    headers={
+        "Authorization": "Bearer sk_live_abc123def456",
+        "Content-Type": "application/json"
+    },
+    json={
+        "payer_id": "BCBSIL",
+        "provider": {
+            "npi": "1234567890",
+            "name": "Jane Smith"
+        },
+        "subscriber": {
+            "member_id": "XYZ123456",
+            "first_name": "John",
+            "last_name": "Doe",
+            "date_of_birth": "1985-03-15"
+        },
+        "service_type": "mental_health"
+    }
+)
+
+eligibility = response.json()
+print(f"Active: {eligibility['active']}")
+print(f"Copay: ${eligibility['benefits']['copay']}")
+```
+
+```ruby Ruby
+require 'net/http'
+require 'json'
+
+uri = URI("https://api.insuranceplatform.example/v1/eligibility/check")
+http = Net::HTTP.new(uri.host, uri.port)
+http.use_ssl = true
+
+request = Net::HTTP::Post.new(uri)
+request["Authorization"] = "Bearer sk_live_abc123def456"
+request["Content-Type"] = "application/json"
+request.body = {
+  payer_id: "BCBSIL",
+  provider: { npi: "1234567890", name: "Jane Smith" },
+  subscriber: {
+    member_id: "XYZ123456",
+    first_name: "John",
+    last_name: "Doe",
+    date_of_birth: "1985-03-15"
+  },
+  service_type: "mental_health"
+}.to_json
+
+response = http.request(request)
+eligibility = JSON.parse(response.body)
+```
+</CodeGroup>
+
+### Eligibility Response
+
+```json
+{
+  "id": "elig_abc123",
+  "active": true,
+  "payer": {
+    "id": "BCBSIL",
+    "name": "Blue Cross Blue Shield of Illinois"
+  },
+  "subscriber": {
+    "member_id": "XYZ123456",
+    "first_name": "John",
+    "last_name": "Doe",
+    "relationship": "self"
+  },
+  "coverage": {
+    "effective_date": "2025-01-01",
+    "termination_date": null,
+    "plan_name": "PPO Gold"
+  },
+  "benefits": {
+    "service_type": "mental_health",
+    "in_network": true,
+    "copay": 30.00,
+    "coinsurance": 0.20,
+    "deductible": 500.00,
+    "deductible_remaining": 150.00,
+    "visits_allowed": 52,
+    "visits_used": 8
+  },
+  "created_at": "2026-01-28T10:30:00Z"
+}
+```
+
+<Note>
+  Eligibility checks are optional but recommended. They help you identify coverage issues before submitting claims and provide benefit information for patient communication.
+</Note>
+
+---
+
+## Step 2: Submit the Claim
+
+Submit a professional claim (837P) with service line details.
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.insuranceplatform.example/v1/claims \
+  -H "Authorization: Bearer sk_live_abc123def456" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "payer_id": "BCBSIL",
+    "billing_provider": {
+      "npi": "1234567890",
+      "name": "Jane Smith, LCSW",
+      "tax_id": "12-3456789",
+      "address": {
+        "line1": "123 Therapy Lane",
+        "city": "Chicago",
+        "state": "IL",
+        "postal_code": "60601"
+      }
+    },
+    "subscriber": {
+      "member_id": "XYZ123456",
+      "first_name": "John",
+      "last_name": "Doe",
+      "date_of_birth": "1985-03-15",
+      "gender": "male",
+      "address": {
+        "line1": "456 Patient Street",
+        "city": "Chicago",
+        "state": "IL",
+        "postal_code": "60602"
+      }
+    },
+    "claim": {
+      "place_of_service": "11",
+      "diagnosis_codes": ["F32.1"],
+      "service_lines": [
+        {
+          "procedure_code": "90834",
+          "modifier": null,
+          "diagnosis_pointer": [1],
+          "service_date": "2026-01-27",
+          "units": 1,
+          "charge_amount": 150.00
+        }
+      ],
+      "total_charge": 150.00
+    }
+  }'
+```
+
+```python Python
+import requests
+
+claim_data = {
+    "payer_id": "BCBSIL",
+    "billing_provider": {
+        "npi": "1234567890",
+        "name": "Jane Smith, LCSW",
+        "tax_id": "12-3456789",
+        "address": {
+            "line1": "123 Therapy Lane",
+            "city": "Chicago",
+            "state": "IL",
+            "postal_code": "60601"
+        }
+    },
+    "subscriber": {
+        "member_id": "XYZ123456",
+        "first_name": "John",
+        "last_name": "Doe",
+        "date_of_birth": "1985-03-15",
+        "gender": "male",
+        "address": {
+            "line1": "456 Patient Street",
+            "city": "Chicago",
+            "state": "IL",
+            "postal_code": "60602"
+        }
+    },
+    "claim": {
+        "place_of_service": "11",
+        "diagnosis_codes": ["F32.1"],
+        "service_lines": [
+            {
+                "procedure_code": "90834",
+                "modifier": None,
+                "diagnosis_pointer": [1],
+                "service_date": "2026-01-27",
+                "units": 1,
+                "charge_amount": 150.00
+            }
+        ],
+        "total_charge": 150.00
+    }
+}
+
+response = requests.post(
+    "https://api.insuranceplatform.example/v1/claims",
+    headers={
+        "Authorization": "Bearer sk_live_abc123def456",
+        "Content-Type": "application/json"
+    },
+    json=claim_data
+)
+
+claim = response.json()
+print(f"Claim ID: {claim['id']}")
+print(f"Status: {claim['status']}")
+```
+
+```ruby Ruby
+require 'net/http'
+require 'json'
+
+uri = URI("https://api.insuranceplatform.example/v1/claims")
+http = Net::HTTP.new(uri.host, uri.port)
+http.use_ssl = true
+
+request = Net::HTTP::Post.new(uri)
+request["Authorization"] = "Bearer sk_live_abc123def456"
+request["Content-Type"] = "application/json"
+request.body = {
+  payer_id: "BCBSIL",
+  billing_provider: {
+    npi: "1234567890",
+    name: "Jane Smith, LCSW",
+    tax_id: "12-3456789",
+    address: {
+      line1: "123 Therapy Lane",
+      city: "Chicago",
+      state: "IL",
+      postal_code: "60601"
+    }
+  },
+  subscriber: {
+    member_id: "XYZ123456",
+    first_name: "John",
+    last_name: "Doe",
+    date_of_birth: "1985-03-15",
+    gender: "male",
+    address: {
+      line1: "456 Patient Street",
+      city: "Chicago",
+      state: "IL",
+      postal_code: "60602"
+    }
+  },
+  claim: {
+    place_of_service: "11",
+    diagnosis_codes: ["F32.1"],
+    service_lines: [
+      {
+        procedure_code: "90834",
+        modifier: nil,
+        diagnosis_pointer: [1],
+        service_date: "2026-01-27",
+        units: 1,
+        charge_amount: 150.00
+      }
+    ],
+    total_charge: 150.00
+  }
+}.to_json
+
+response = http.request(request)
+claim = JSON.parse(response.body)
+```
+</CodeGroup>
+
+### Claim Response
+
+```json
+{
+  "id": "clm_xyz789",
+  "status": "submitted",
+  "payer": {
+    "id": "BCBSIL",
+    "name": "Blue Cross Blue Shield of Illinois"
+  },
+  "billing_provider": {
+    "npi": "1234567890",
+    "name": "Jane Smith, LCSW"
+  },
+  "subscriber": {
+    "member_id": "XYZ123456",
+    "first_name": "John",
+    "last_name": "Doe"
+  },
+  "claim": {
+    "total_charge": 150.00,
+    "service_lines": [
+      {
+        "procedure_code": "90834",
+        "service_date": "2026-01-27",
+        "charge_amount": 150.00
+      }
+    ]
+  },
+  "clearinghouse_reference": "CH-2026012800001",
+  "created_at": "2026-01-28T10:35:00Z",
+  "updated_at": "2026-01-28T10:35:00Z"
+}
+```
+
+---
+
+## Step 3: Receive Webhook Notifications
+
+After submitting a claim, you'll receive webhook notifications as it moves through the adjudication process.
+
+### Claim Accepted
+
+When the clearinghouse accepts your claim for processing:
+
+```json
+{
+  "id": "evt_abc123",
+  "type": "claim.accepted",
+  "created_at": "2026-01-28T10:36:00Z",
+  "data": {
+    "claim_id": "clm_xyz789",
+    "status": "accepted",
+    "clearinghouse_reference": "CH-2026012800001",
+    "accepted_at": "2026-01-28T10:36:00Z"
+  }
+}
+```
+
+### Claim Rejected
+
+If the claim is rejected, the webhook includes rejection reasons:
+
+```json
+{
+  "id": "evt_def456",
+  "type": "claim.rejected",
+  "created_at": "2026-01-28T10:36:00Z",
+  "data": {
+    "claim_id": "clm_xyz789",
+    "status": "rejected",
+    "rejection_reasons": [
+      {
+        "code": "A1",
+        "message": "Missing or invalid subscriber ID"
+      }
+    ],
+    "rejected_at": "2026-01-28T10:36:00Z"
+  }
+}
+```
+
+<Warning>
+  If a claim is rejected, review the rejection reasons, correct the data, and resubmit with a new `POST /claims` request. Do not attempt to update the rejected claim.
+</Warning>
+
+See [Handling Webhooks](/guides/handling-webhooks) for implementation details.
+
+---
+
+## Step 4: Check Claim Status
+
+Poll the claim status while waiting for adjudication (or rely on webhooks).
+
+<CodeGroup>
+```bash cURL
+curl https://api.insuranceplatform.example/v1/claims/clm_xyz789/status \
+  -H "Authorization: Bearer sk_live_abc123def456"
+```
+
+```python Python
+response = requests.get(
+    "https://api.insuranceplatform.example/v1/claims/clm_xyz789/status",
+    headers={"Authorization": "Bearer sk_live_abc123def456"}
+)
+
+status = response.json()
+print(f"Status: {status['status']}")
+```
+</CodeGroup>
+
+### Status Response
+
+```json
+{
+  "claim_id": "clm_xyz789",
+  "status": "accepted",
+  "status_history": [
+    {
+      "status": "submitted",
+      "timestamp": "2026-01-28T10:35:00Z"
+    },
+    {
+      "status": "accepted",
+      "timestamp": "2026-01-28T10:36:00Z"
+    }
+  ],
+  "clearinghouse_reference": "CH-2026012800001",
+  "payer_claim_number": null,
+  "era_available": false
+}
+```
+
+### Claim Statuses
+
+| Status | Description |
+|--------|-------------|
+| `submitted` | Claim received by API, pending clearinghouse |
+| `accepted` | Clearinghouse accepted for payer routing |
+| `rejected` | Clearinghouse or payer rejected the claim |
+| `pending` | Payer is processing the claim |
+| `adjudicated` | Payer has made a payment decision |
+| `paid` | Payment has been issued |
+| `denied` | Claim was denied by the payer |
+
+---
+
+## Step 5: Retrieve ERA
+
+When the payer processes the claim, you'll receive an `era.received` webhook. Retrieve the Electronic Remittance Advice (835) to see payment details.
+
+<CodeGroup>
+```bash cURL
+curl https://api.insuranceplatform.example/v1/claims/clm_xyz789/era \
+  -H "Authorization: Bearer sk_live_abc123def456"
+```
+
+```python Python
+response = requests.get(
+    "https://api.insuranceplatform.example/v1/claims/clm_xyz789/era",
+    headers={"Authorization": "Bearer sk_live_abc123def456"}
+)
+
+era = response.json()
+print(f"Payment amount: ${era['payment']['amount']}")
+```
+</CodeGroup>
+
+### ERA Response
+
+```json
+{
+  "id": "era_ghi012",
+  "claim_id": "clm_xyz789",
+  "payer": {
+    "id": "BCBSIL",
+    "name": "Blue Cross Blue Shield of Illinois"
+  },
+  "check_number": "1234567",
+  "check_date": "2026-02-05",
+  "payment": {
+    "amount": 120.00,
+    "method": "EFT"
+  },
+  "claim_payment": {
+    "billed_amount": 150.00,
+    "allowed_amount": 150.00,
+    "paid_amount": 120.00,
+    "patient_responsibility": 30.00,
+    "adjustments": [
+      {
+        "reason_code": "PR-3",
+        "reason": "Copay",
+        "amount": 30.00
+      }
+    ]
+  },
+  "service_lines": [
+    {
+      "procedure_code": "90834",
+      "billed_amount": 150.00,
+      "allowed_amount": 150.00,
+      "paid_amount": 120.00,
+      "adjustments": [
+        {
+          "reason_code": "PR-3",
+          "reason": "Copay amount",
+          "amount": 30.00
+        }
+      ]
+    }
+  ],
+  "created_at": "2026-02-05T14:00:00Z"
+}
+```
+
+---
+
+## Complete Flow Example
+
+Here's the complete flow in Python:
+
+```python
+import requests
+import time
+
+BASE_URL = "https://api.insuranceplatform.example/v1"
+HEADERS = {
+    "Authorization": "Bearer sk_live_abc123def456",
+    "Content-Type": "application/json"
+}
+
+# Step 1: Check eligibility
+eligibility_response = requests.post(
+    f"{BASE_URL}/eligibility/check",
+    headers=HEADERS,
+    json={
+        "payer_id": "BCBSIL",
+        "provider": {"npi": "1234567890", "name": "Jane Smith"},
+        "subscriber": {
+            "member_id": "XYZ123456",
+            "first_name": "John",
+            "last_name": "Doe",
+            "date_of_birth": "1985-03-15"
+        },
+        "service_type": "mental_health"
+    }
+)
+
+eligibility = eligibility_response.json()
+if not eligibility.get("active"):
+    print("Patient is not eligible!")
+    exit(1)
+
+print(f"Patient eligible. Copay: ${eligibility['benefits']['copay']}")
+
+# Step 2: Submit claim
+claim_response = requests.post(
+    f"{BASE_URL}/claims",
+    headers=HEADERS,
+    json={
+        "payer_id": "BCBSIL",
+        "billing_provider": {
+            "npi": "1234567890",
+            "name": "Jane Smith, LCSW",
+            "tax_id": "12-3456789",
+            "address": {
+                "line1": "123 Therapy Lane",
+                "city": "Chicago",
+                "state": "IL",
+                "postal_code": "60601"
+            }
+        },
+        "subscriber": {
+            "member_id": "XYZ123456",
+            "first_name": "John",
+            "last_name": "Doe",
+            "date_of_birth": "1985-03-15",
+            "gender": "male",
+            "address": {
+                "line1": "456 Patient Street",
+                "city": "Chicago",
+                "state": "IL",
+                "postal_code": "60602"
+            }
+        },
+        "claim": {
+            "place_of_service": "11",
+            "diagnosis_codes": ["F32.1"],
+            "service_lines": [{
+                "procedure_code": "90834",
+                "diagnosis_pointer": [1],
+                "service_date": "2026-01-27",
+                "units": 1,
+                "charge_amount": 150.00
+            }],
+            "total_charge": 150.00
+        }
+    }
+)
+
+claim = claim_response.json()
+claim_id = claim["id"]
+print(f"Claim submitted: {claim_id}")
+
+# Step 3: Poll for status (in production, use webhooks instead)
+while True:
+    status_response = requests.get(
+        f"{BASE_URL}/claims/{claim_id}/status",
+        headers=HEADERS
+    )
+    status = status_response.json()
+    print(f"Status: {status['status']}")
+    
+    if status["status"] in ["adjudicated", "paid", "denied"]:
+        break
+    
+    time.sleep(60)  # Check every minute
+
+# Step 4: Retrieve ERA if available
+if status.get("era_available"):
+    era_response = requests.get(
+        f"{BASE_URL}/claims/{claim_id}/era",
+        headers=HEADERS
+    )
+    era = era_response.json()
+    print(f"Payment received: ${era['payment']['amount']}")
+```
+
+---
+
+## Error Handling
+
+### Validation Errors
+
+If your claim has validation errors, you'll receive a `400 Bad Request`:
+
+```json
+{
+  "error": {
+    "code": "claim_validation_error",
+    "message": "Claim validation failed",
+    "details": [
+      {
+        "field": "subscriber.member_id",
+        "message": "Member ID is required"
+      },
+      {
+        "field": "claim.diagnosis_codes",
+        "message": "At least one diagnosis code is required"
+      }
+    ],
+    "documentation_url": "https://docs.insuranceplatform.example/errors#claim_validation_error"
+  }
+}
+```
+
+### Resubmitting Rejected Claims
+
+When a claim is rejected:
+
+1. Review the `rejection_reasons` in the webhook payload
+2. Correct the underlying data issue
+3. Submit a new claim with `POST /claims`
+4. Do not attempt to modify the rejected claim
+
+<Tip>
+  Common rejection reasons include invalid member IDs, missing NPI, and incorrect payer IDs. Validate data before submission to reduce rejections.
+</Tip>

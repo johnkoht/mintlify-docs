@@ -1,0 +1,331 @@
+---
+title: "Eligibility"
+description: "Verify patient coverage and benefits in real-time"
+---
+
+## Check Eligibility
+
+<ParamField path="POST" body="/eligibility/check">
+  Perform a real-time eligibility and benefits verification (270/271 transaction).
+</ParamField>
+
+Verify that a patient has active insurance coverage and retrieve their benefit details for a specific service type.
+
+### Request
+
+```bash
+POST /v1/eligibility/check
+```
+
+<ParamField body="payer_id" type="string" required>
+  The unique identifier for the payer (insurance company). Use the payer directory to find valid IDs.
+</ParamField>
+
+<ParamField body="provider" type="object" required>
+  The healthcare provider requesting the eligibility check.
+  
+  <Expandable title="provider object">
+    <ParamField body="npi" type="string" required>
+      National Provider Identifier (10 digits).
+    </ParamField>
+    <ParamField body="name" type="string" required>
+      Provider's name as registered with the payer.
+    </ParamField>
+    <ParamField body="tax_id" type="string">
+      Provider's tax identification number.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="subscriber" type="object" required>
+  The insurance subscriber (primary insured).
+  
+  <Expandable title="subscriber object">
+    <ParamField body="member_id" type="string" required>
+      The subscriber's member ID as shown on their insurance card.
+    </ParamField>
+    <ParamField body="first_name" type="string" required>
+      Subscriber's first name.
+    </ParamField>
+    <ParamField body="last_name" type="string" required>
+      Subscriber's last name.
+    </ParamField>
+    <ParamField body="date_of_birth" type="string" required>
+      Subscriber's date of birth in `YYYY-MM-DD` format.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="dependent" type="object">
+  The patient if different from the subscriber.
+  
+  <Expandable title="dependent object">
+    <ParamField body="first_name" type="string" required>
+      Dependent's first name.
+    </ParamField>
+    <ParamField body="last_name" type="string" required>
+      Dependent's last name.
+    </ParamField>
+    <ParamField body="date_of_birth" type="string" required>
+      Dependent's date of birth in `YYYY-MM-DD` format.
+    </ParamField>
+    <ParamField body="relationship" type="string" required>
+      Relationship to subscriber: `spouse`, `child`, `other`.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="service_type" type="string" required>
+  The type of service to check benefits for.
+  
+  | Value | Description |
+  |-------|-------------|
+  | `mental_health` | Mental health and behavioral services |
+  | `medical` | General medical services |
+  | `vision` | Vision care services |
+  | `dental` | Dental services |
+  | `pharmacy` | Prescription drug benefits |
+</ParamField>
+
+<ParamField body="service_date" type="string">
+  Date of service in `YYYY-MM-DD` format. Defaults to today.
+</ParamField>
+
+### Response
+
+<ResponseField name="id" type="string">
+  Unique identifier for this eligibility check.
+</ResponseField>
+
+<ResponseField name="active" type="boolean">
+  Whether the patient has active coverage for the requested service type.
+</ResponseField>
+
+<ResponseField name="payer" type="object">
+  <Expandable title="payer object">
+    <ResponseField name="id" type="string">
+      Payer identifier.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Payer name.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="subscriber" type="object">
+  <Expandable title="subscriber object">
+    <ResponseField name="member_id" type="string">
+      Member ID as returned by the payer.
+    </ResponseField>
+    <ResponseField name="first_name" type="string">
+      Subscriber's first name.
+    </ResponseField>
+    <ResponseField name="last_name" type="string">
+      Subscriber's last name.
+    </ResponseField>
+    <ResponseField name="relationship" type="string">
+      Relationship to the plan (`self`, `spouse`, `child`).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="coverage" type="object">
+  <Expandable title="coverage object">
+    <ResponseField name="effective_date" type="string">
+      Coverage start date.
+    </ResponseField>
+    <ResponseField name="termination_date" type="string">
+      Coverage end date, or `null` if active.
+    </ResponseField>
+    <ResponseField name="plan_name" type="string">
+      Name of the insurance plan.
+    </ResponseField>
+    <ResponseField name="group_number" type="string">
+      Employer group number.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="benefits" type="object">
+  Benefit details for the requested service type.
+  
+  <Expandable title="benefits object">
+    <ResponseField name="service_type" type="string">
+      The service type these benefits apply to.
+    </ResponseField>
+    <ResponseField name="in_network" type="boolean">
+      Whether the provider is in-network for this plan.
+    </ResponseField>
+    <ResponseField name="copay" type="number">
+      Copay amount in dollars.
+    </ResponseField>
+    <ResponseField name="coinsurance" type="number">
+      Coinsurance percentage (0.20 = 20%).
+    </ResponseField>
+    <ResponseField name="deductible" type="number">
+      Annual deductible amount.
+    </ResponseField>
+    <ResponseField name="deductible_remaining" type="number">
+      Remaining deductible for the year.
+    </ResponseField>
+    <ResponseField name="out_of_pocket_max" type="number">
+      Annual out-of-pocket maximum.
+    </ResponseField>
+    <ResponseField name="out_of_pocket_remaining" type="number">
+      Remaining out-of-pocket for the year.
+    </ResponseField>
+    <ResponseField name="visits_allowed" type="integer">
+      Number of visits allowed per year, or `null` if unlimited.
+    </ResponseField>
+    <ResponseField name="visits_used" type="integer">
+      Number of visits used this year.
+    </ResponseField>
+    <ResponseField name="prior_auth_required" type="boolean">
+      Whether prior authorization is required.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="created_at" type="string">
+  ISO 8601 timestamp when the check was performed.
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.insuranceplatform.example/v1/eligibility/check \
+  -H "Authorization: Bearer sk_live_abc123def456" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "payer_id": "BCBSIL",
+    "provider": {
+      "npi": "1234567890",
+      "name": "Jane Smith"
+    },
+    "subscriber": {
+      "member_id": "XYZ123456",
+      "first_name": "John",
+      "last_name": "Doe",
+      "date_of_birth": "1985-03-15"
+    },
+    "service_type": "mental_health"
+  }'
+```
+
+```python Python
+import requests
+
+response = requests.post(
+    "https://api.insuranceplatform.example/v1/eligibility/check",
+    headers={
+        "Authorization": "Bearer sk_live_abc123def456",
+        "Content-Type": "application/json"
+    },
+    json={
+        "payer_id": "BCBSIL",
+        "provider": {
+            "npi": "1234567890",
+            "name": "Jane Smith"
+        },
+        "subscriber": {
+            "member_id": "XYZ123456",
+            "first_name": "John",
+            "last_name": "Doe",
+            "date_of_birth": "1985-03-15"
+        },
+        "service_type": "mental_health"
+    }
+)
+
+eligibility = response.json()
+```
+
+```ruby Ruby
+require 'net/http'
+require 'json'
+
+uri = URI("https://api.insuranceplatform.example/v1/eligibility/check")
+http = Net::HTTP.new(uri.host, uri.port)
+http.use_ssl = true
+
+request = Net::HTTP::Post.new(uri)
+request["Authorization"] = "Bearer sk_live_abc123def456"
+request["Content-Type"] = "application/json"
+request.body = {
+  payer_id: "BCBSIL",
+  provider: {
+    npi: "1234567890",
+    name: "Jane Smith"
+  },
+  subscriber: {
+    member_id: "XYZ123456",
+    first_name: "John",
+    last_name: "Doe",
+    date_of_birth: "1985-03-15"
+  },
+  service_type: "mental_health"
+}.to_json
+
+response = http.request(request)
+eligibility = JSON.parse(response.body)
+```
+</CodeGroup>
+
+### Response
+
+```json
+{
+  "id": "elig_abc123def456",
+  "active": true,
+  "payer": {
+    "id": "BCBSIL",
+    "name": "Blue Cross Blue Shield of Illinois"
+  },
+  "subscriber": {
+    "member_id": "XYZ123456",
+    "first_name": "John",
+    "last_name": "Doe",
+    "relationship": "self"
+  },
+  "coverage": {
+    "effective_date": "2025-01-01",
+    "termination_date": null,
+    "plan_name": "PPO Gold",
+    "group_number": "GRP001234"
+  },
+  "benefits": {
+    "service_type": "mental_health",
+    "in_network": true,
+    "copay": 30.00,
+    "coinsurance": 0.20,
+    "deductible": 500.00,
+    "deductible_remaining": 150.00,
+    "out_of_pocket_max": 3000.00,
+    "out_of_pocket_remaining": 2450.00,
+    "visits_allowed": 52,
+    "visits_used": 8,
+    "prior_auth_required": false
+  },
+  "created_at": "2026-01-28T10:30:00Z"
+}
+```
+
+### Errors
+
+| Code | Description |
+|------|-------------|
+| `invalid_payer_id` | The payer ID is not recognized |
+| `subscriber_not_found` | No matching subscriber found |
+| `payer_timeout` | The payer did not respond in time |
+| `invalid_service_type` | Unrecognized service type |
+
+```json
+{
+  "error": {
+    "code": "subscriber_not_found",
+    "message": "No subscriber found matching the provided information.",
+    "documentation_url": "https://docs.insuranceplatform.example/errors#subscriber_not_found"
+  }
+}
+```
