@@ -1,0 +1,602 @@
+---
+title: "Appointments"
+description: "Request and manage appointments on behalf of members"
+---
+
+## Request Appointment
+
+<ParamField path="POST" body="/appointments/request">
+  Submit an appointment request on behalf of a health plan member or EAP participant.
+</ParamField>
+
+Create an appointment request for a specific availability slot. Depending on the provider's settings, the appointment may be auto-confirmed or require manual confirmation by the provider.
+
+### Request
+
+```bash
+POST /v1/appointments/request
+```
+
+<ParamField body="slot_id" type="string" required>
+  The availability slot ID from `GET /providers/{id}/availability`.
+</ParamField>
+
+<ParamField body="provider_id" type="string" required>
+  The provider's unique identifier.
+</ParamField>
+
+<ParamField body="member" type="object" required>
+  Information about the member requesting the appointment.
+  
+  <Expandable title="member object">
+    <ParamField body="first_name" type="string" required>
+      Member's first name.
+    </ParamField>
+    <ParamField body="last_name" type="string" required>
+      Member's last name.
+    </ParamField>
+    <ParamField body="email" type="string" required>
+      Member's email address for appointment communications.
+    </ParamField>
+    <ParamField body="phone" type="string" required>
+      Member's phone number in E.164 format (e.g., `+13125550123`).
+    </ParamField>
+    <ParamField body="date_of_birth" type="string" required>
+      Member's date of birth in `YYYY-MM-DD` format.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="insurance" type="object">
+  Member's insurance information (if applicable).
+  
+  <Expandable title="insurance object">
+    <ParamField body="payer_id" type="string">
+      Payer identifier.
+    </ParamField>
+    <ParamField body="payer_name" type="string">
+      Payer name.
+    </ParamField>
+    <ParamField body="member_id" type="string">
+      Insurance member ID.
+    </ParamField>
+    <ParamField body="group_number" type="string">
+      Insurance group number.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="eap" type="object">
+  EAP authorization information (if applicable).
+  
+  <Expandable title="eap object">
+    <ParamField body="company_name" type="string">
+      Name of the EAP company.
+    </ParamField>
+    <ParamField body="authorization_code" type="string">
+      EAP authorization or case number.
+    </ParamField>
+    <ParamField body="sessions_authorized" type="integer">
+      Number of sessions authorized.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="appointment_type" type="string" required>
+  Whether this is a telehealth or in-person appointment: `telehealth` or `in_person`.
+</ParamField>
+
+<ParamField body="reason_for_visit" type="string">
+  Brief description of the reason for seeking care (max 500 characters).
+</ParamField>
+
+<ParamField body="callback_url" type="string">
+  URL to receive webhook notifications for this appointment. If not provided, events are sent to your default webhook endpoint.
+</ParamField>
+
+<ParamField body="external_id" type="string">
+  Your internal reference ID for this appointment request (for correlation purposes).
+</ParamField>
+
+### Response
+
+<ResponseField name="id" type="string">
+  Unique appointment request identifier.
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  Current status of the appointment request.
+  
+  | Status | Description |
+  |--------|-------------|
+  | `pending` | Awaiting provider confirmation |
+  | `confirmed` | Provider has confirmed the appointment |
+  | `declined` | Provider declined the request |
+  | `cancelled` | Appointment was cancelled |
+</ResponseField>
+
+<ResponseField name="provider" type="object">
+  <Expandable title="provider object">
+    <ResponseField name="id" type="string">
+      Provider identifier.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Provider name.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="member" type="object">
+  <Expandable title="member object">
+    <ResponseField name="first_name" type="string">
+      Member's first name.
+    </ResponseField>
+    <ResponseField name="last_name" type="string">
+      Member's last name.
+    </ResponseField>
+    <ResponseField name="email" type="string">
+      Member's email.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="appointment" type="object">
+  <Expandable title="appointment object">
+    <ResponseField name="start_time" type="string">
+      ISO 8601 datetime for appointment start.
+    </ResponseField>
+    <ResponseField name="end_time" type="string">
+      ISO 8601 datetime for appointment end.
+    </ResponseField>
+    <ResponseField name="duration_minutes" type="integer">
+      Appointment duration in minutes.
+    </ResponseField>
+    <ResponseField name="type" type="string">
+      `telehealth` or `in_person`.
+    </ResponseField>
+    <ResponseField name="session_type" type="object">
+      Session type details.
+    </ResponseField>
+    <ResponseField name="location" type="object">
+      For in-person appointments, the location details.
+    </ResponseField>
+    <ResponseField name="telehealth_url" type="string">
+      For confirmed telehealth appointments, the video session URL (available after confirmation).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="confirmation_deadline" type="string">
+  ISO 8601 datetime by which the provider must respond. After this time, unconfirmed requests may be auto-cancelled.
+</ResponseField>
+
+<ResponseField name="external_id" type="string">
+  Your external reference ID, if provided.
+</ResponseField>
+
+<ResponseField name="created_at" type="string">
+  ISO 8601 timestamp when the request was created.
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.simplepractice.example/v1/appointments/request \
+  -H "Authorization: Bearer sk_live_abc123def456" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "slot_id": "slot_20260203_0900",
+    "provider_id": "prov_abc123def456",
+    "member": {
+      "first_name": "John",
+      "last_name": "Doe",
+      "email": "john.doe@email.com",
+      "phone": "+13125550123",
+      "date_of_birth": "1985-03-15"
+    },
+    "insurance": {
+      "payer_id": "BCBSIL",
+      "payer_name": "Blue Cross Blue Shield of Illinois",
+      "member_id": "XYZ123456",
+      "group_number": "GRP001234"
+    },
+    "appointment_type": "telehealth",
+    "reason_for_visit": "Experiencing increased anxiety and difficulty sleeping over the past month.",
+    "external_id": "hp-ref-2026-00123"
+  }'
+```
+
+```python Python
+import requests
+
+response = requests.post(
+    "https://api.simplepractice.example/v1/appointments/request",
+    headers={
+        "Authorization": "Bearer sk_live_abc123def456",
+        "Content-Type": "application/json"
+    },
+    json={
+        "slot_id": "slot_20260203_0900",
+        "provider_id": "prov_abc123def456",
+        "member": {
+            "first_name": "John",
+            "last_name": "Doe",
+            "email": "john.doe@email.com",
+            "phone": "+13125550123",
+            "date_of_birth": "1985-03-15"
+        },
+        "insurance": {
+            "payer_id": "BCBSIL",
+            "payer_name": "Blue Cross Blue Shield of Illinois",
+            "member_id": "XYZ123456",
+            "group_number": "GRP001234"
+        },
+        "appointment_type": "telehealth",
+        "reason_for_visit": "Experiencing increased anxiety and difficulty sleeping over the past month.",
+        "external_id": "hp-ref-2026-00123"
+    }
+)
+
+appointment = response.json()
+```
+
+```ruby Ruby
+require 'net/http'
+require 'json'
+
+uri = URI("https://api.simplepractice.example/v1/appointments/request")
+http = Net::HTTP.new(uri.host, uri.port)
+http.use_ssl = true
+
+request = Net::HTTP::Post.new(uri)
+request["Authorization"] = "Bearer sk_live_abc123def456"
+request["Content-Type"] = "application/json"
+request.body = {
+  slot_id: "slot_20260203_0900",
+  provider_id: "prov_abc123def456",
+  member: {
+    first_name: "John",
+    last_name: "Doe",
+    email: "john.doe@email.com",
+    phone: "+13125550123",
+    date_of_birth: "1985-03-15"
+  },
+  insurance: {
+    payer_id: "BCBSIL",
+    payer_name: "Blue Cross Blue Shield of Illinois",
+    member_id: "XYZ123456",
+    group_number: "GRP001234"
+  },
+  appointment_type: "telehealth",
+  reason_for_visit: "Experiencing increased anxiety and difficulty sleeping over the past month.",
+  external_id: "hp-ref-2026-00123"
+}.to_json
+
+response = http.request(request)
+appointment = JSON.parse(response.body)
+```
+</CodeGroup>
+
+### Response
+
+```json
+{
+  "id": "appt_req_xyz789abc123",
+  "status": "pending",
+  "provider": {
+    "id": "prov_abc123def456",
+    "name": "Dr. Sarah Chen, PhD"
+  },
+  "member": {
+    "first_name": "John",
+    "last_name": "Doe",
+    "email": "john.doe@email.com"
+  },
+  "appointment": {
+    "start_time": "2026-02-03T09:00:00-06:00",
+    "end_time": "2026-02-03T10:00:00-06:00",
+    "duration_minutes": 60,
+    "type": "telehealth",
+    "session_type": {
+      "id": "sess_initial",
+      "name": "Initial Consultation"
+    },
+    "location": null,
+    "telehealth_url": null
+  },
+  "confirmation_deadline": "2026-02-02T09:00:00-06:00",
+  "external_id": "hp-ref-2026-00123",
+  "created_at": "2026-01-29T10:30:00Z"
+}
+```
+
+### Auto-Confirmation
+
+Some providers enable auto-confirmation for API-booked appointments. When auto-confirmation is enabled:
+
+- The appointment status is immediately `confirmed` (not `pending`)
+- The `telehealth_url` is provided in the response for telehealth appointments
+- No `appointment.requested` webhook is sent; instead, `appointment.confirmed` is sent immediately
+
+### Errors
+
+| Code | Description |
+|------|-------------|
+| `slot_unavailable` | The requested slot has already been booked |
+| `provider_not_found` | Invalid provider ID |
+| `provider_not_accepting` | Provider is not accepting new patients |
+| `invalid_member_data` | Missing or invalid member information |
+| `invalid_appointment_type` | Appointment type not supported for this slot |
+
+```json
+{
+  "error": {
+    "code": "slot_unavailable",
+    "message": "The requested appointment slot is no longer available. Please select a different time.",
+    "documentation_url": "https://docs.simplepractice.example/errors#slot_unavailable"
+  }
+}
+```
+
+---
+
+## Get Appointment
+
+<ParamField path="GET" body="/appointments/{id}">
+  Retrieve details about an appointment request.
+</ParamField>
+
+### Request
+
+```bash
+GET /v1/appointments/{id}
+```
+
+<ParamField path="id" type="string" required>
+  The appointment request identifier.
+</ParamField>
+
+### Response
+
+Returns the same object structure as the appointment request response, with updated status and additional details if confirmed.
+
+### Example
+
+<CodeGroup>
+```bash cURL
+curl -X GET "https://api.simplepractice.example/v1/appointments/appt_req_xyz789abc123" \
+  -H "Authorization: Bearer sk_live_abc123def456"
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://api.simplepractice.example/v1/appointments/appt_req_xyz789abc123",
+    headers={
+        "Authorization": "Bearer sk_live_abc123def456"
+    }
+)
+
+appointment = response.json()
+```
+
+```ruby Ruby
+require 'net/http'
+require 'uri'
+
+uri = URI("https://api.simplepractice.example/v1/appointments/appt_req_xyz789abc123")
+http = Net::HTTP.new(uri.host, uri.port)
+http.use_ssl = true
+
+request = Net::HTTP::Get.new(uri)
+request["Authorization"] = "Bearer sk_live_abc123def456"
+
+response = http.request(request)
+appointment = JSON.parse(response.body)
+```
+</CodeGroup>
+
+### Response (Confirmed Appointment)
+
+```json
+{
+  "id": "appt_req_xyz789abc123",
+  "status": "confirmed",
+  "provider": {
+    "id": "prov_abc123def456",
+    "name": "Dr. Sarah Chen, PhD"
+  },
+  "member": {
+    "first_name": "John",
+    "last_name": "Doe",
+    "email": "john.doe@email.com"
+  },
+  "appointment": {
+    "start_time": "2026-02-03T09:00:00-06:00",
+    "end_time": "2026-02-03T10:00:00-06:00",
+    "duration_minutes": 60,
+    "type": "telehealth",
+    "session_type": {
+      "id": "sess_initial",
+      "name": "Initial Consultation"
+    },
+    "location": null,
+    "telehealth_url": "https://telehealth.simplepractice.example/session/abc123xyz"
+  },
+  "confirmed_at": "2026-01-29T14:22:00Z",
+  "external_id": "hp-ref-2026-00123",
+  "created_at": "2026-01-29T10:30:00Z"
+}
+```
+
+### Errors
+
+| Code | Description |
+|------|-------------|
+| `appointment_not_found` | No appointment exists with this ID |
+
+---
+
+## Cancel Appointment
+
+<ParamField path="POST" body="/appointments/{id}/cancel">
+  Cancel an appointment request.
+</ParamField>
+
+Cancel a pending or confirmed appointment. Cancellations should be made as early as possible to allow the provider to fill the slot.
+
+### Request
+
+```bash
+POST /v1/appointments/{id}/cancel
+```
+
+<ParamField path="id" type="string" required>
+  The appointment request identifier.
+</ParamField>
+
+<ParamField body="reason" type="string">
+  Reason for cancellation (max 500 characters).
+</ParamField>
+
+<ParamField body="cancelled_by" type="string" required>
+  Who initiated the cancellation: `member`, `health_plan`, or `eap`.
+</ParamField>
+
+### Example
+
+<CodeGroup>
+```bash cURL
+curl -X POST "https://api.simplepractice.example/v1/appointments/appt_req_xyz789abc123/cancel" \
+  -H "Authorization: Bearer sk_live_abc123def456" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "reason": "Member found a provider closer to home",
+    "cancelled_by": "member"
+  }'
+```
+
+```python Python
+import requests
+
+response = requests.post(
+    "https://api.simplepractice.example/v1/appointments/appt_req_xyz789abc123/cancel",
+    headers={
+        "Authorization": "Bearer sk_live_abc123def456",
+        "Content-Type": "application/json"
+    },
+    json={
+        "reason": "Member found a provider closer to home",
+        "cancelled_by": "member"
+    }
+)
+
+result = response.json()
+```
+</CodeGroup>
+
+### Response
+
+```json
+{
+  "id": "appt_req_xyz789abc123",
+  "status": "cancelled",
+  "cancelled_at": "2026-01-30T08:15:00Z",
+  "cancelled_by": "member",
+  "cancellation_reason": "Member found a provider closer to home"
+}
+```
+
+### Errors
+
+| Code | Description |
+|------|-------------|
+| `appointment_not_found` | No appointment exists with this ID |
+| `appointment_already_cancelled` | Appointment was already cancelled |
+| `appointment_completed` | Cannot cancel a completed appointment |
+| `cancellation_window_closed` | Too close to appointment time to cancel via API |
+
+---
+
+## List Appointments
+
+<ParamField path="GET" body="/appointments">
+  List appointment requests for your organization.
+</ParamField>
+
+### Request
+
+```bash
+GET /v1/appointments
+```
+
+<ParamField query="status" type="string">
+  Filter by status: `pending`, `confirmed`, `declined`, `cancelled`, `completed`.
+</ParamField>
+
+<ParamField query="provider_id" type="string">
+  Filter by provider ID.
+</ParamField>
+
+<ParamField query="start_date" type="string">
+  Filter appointments starting on or after this date (`YYYY-MM-DD`).
+</ParamField>
+
+<ParamField query="end_date" type="string">
+  Filter appointments starting on or before this date (`YYYY-MM-DD`).
+</ParamField>
+
+<ParamField query="external_id" type="string">
+  Filter by your external reference ID.
+</ParamField>
+
+<ParamField query="page" type="integer">
+  Page number for pagination. Default: `1`.
+</ParamField>
+
+<ParamField query="per_page" type="integer">
+  Results per page. Default: `20`. Maximum: `100`.
+</ParamField>
+
+### Example
+
+```bash
+curl -X GET "https://api.simplepractice.example/v1/appointments?status=confirmed&start_date=2026-02-01&end_date=2026-02-28" \
+  -H "Authorization: Bearer sk_live_abc123def456"
+```
+
+### Response
+
+```json
+{
+  "appointments": [
+    {
+      "id": "appt_req_xyz789abc123",
+      "status": "confirmed",
+      "provider": {
+        "id": "prov_abc123def456",
+        "name": "Dr. Sarah Chen, PhD"
+      },
+      "member": {
+        "first_name": "John",
+        "last_name": "Doe"
+      },
+      "appointment": {
+        "start_time": "2026-02-03T09:00:00-06:00",
+        "end_time": "2026-02-03T10:00:00-06:00",
+        "type": "telehealth"
+      },
+      "external_id": "hp-ref-2026-00123",
+      "created_at": "2026-01-29T10:30:00Z"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "per_page": 20,
+    "total_count": 1,
+    "total_pages": 1
+  }
+}
+```

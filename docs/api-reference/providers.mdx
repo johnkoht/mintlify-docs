@@ -1,0 +1,550 @@
+---
+title: "Providers"
+description: "Search and retrieve provider information from the SimplePractice network"
+---
+
+## Search Providers
+
+<ParamField path="GET" body="/providers">
+  Search for behavioral health providers by location, specialty, and other criteria.
+</ParamField>
+
+Query the SimplePractice provider network to find in-network providers who match your criteria. Results include providers who have opted in to the Availability API and are currently accepting new patients.
+
+### Request
+
+```bash
+GET /v1/providers
+```
+
+<ParamField query="zip" type="string" required>
+  ZIP code for the center of the search area. Must be a valid 5-digit US ZIP code.
+</ParamField>
+
+<ParamField query="radius" type="string">
+  Search radius from the ZIP code. Format as `{number}mi` (miles) or `{number}km` (kilometers). Default: `25mi`. Maximum: `100mi`.
+</ParamField>
+
+<ParamField query="specialty" type="string">
+  Filter by provider specialty or focus area.
+  
+  | Value | Description |
+  |-------|-------------|
+  | `anxiety` | Anxiety disorders |
+  | `depression` | Depression and mood disorders |
+  | `trauma` | Trauma and PTSD |
+  | `couples` | Couples and relationship therapy |
+  | `family` | Family therapy |
+  | `substance_abuse` | Substance use disorders |
+  | `eating_disorders` | Eating disorders |
+  | `child_adolescent` | Child and adolescent therapy |
+  | `grief` | Grief and loss |
+  | `ocd` | OCD and related disorders |
+  | `adhd` | ADHD |
+  | `bipolar` | Bipolar disorder |
+</ParamField>
+
+<ParamField query="telehealth" type="boolean">
+  Filter to providers offering telehealth/video appointments. Default: returns both.
+</ParamField>
+
+<ParamField query="in_person" type="boolean">
+  Filter to providers offering in-person appointments. Default: returns both.
+</ParamField>
+
+<ParamField query="accepting_new_patients" type="boolean">
+  Filter to providers currently accepting new patients. Default: `true`.
+</ParamField>
+
+<ParamField query="credential" type="string">
+  Filter by provider credential type.
+  
+  | Value | Description |
+  |-------|-------------|
+  | `phd` | Psychologist (PhD/PsyD) |
+  | `lcsw` | Licensed Clinical Social Worker |
+  | `lmft` | Licensed Marriage and Family Therapist |
+  | `lpc` | Licensed Professional Counselor |
+  | `md` | Psychiatrist (MD/DO) |
+  | `np` | Psychiatric Nurse Practitioner |
+</ParamField>
+
+<ParamField query="gender" type="string">
+  Filter by provider gender preference: `male`, `female`, `non_binary`.
+</ParamField>
+
+<ParamField query="language" type="string">
+  Filter by language spoken. Use ISO 639-1 codes (e.g., `en`, `es`, `zh`).
+</ParamField>
+
+<ParamField query="available_within" type="string">
+  Filter to providers with availability within a timeframe. Format: `{number}d` (days). Example: `7d` for providers with openings in the next 7 days. Maximum: `30d`.
+</ParamField>
+
+<ParamField query="page" type="integer">
+  Page number for pagination. Default: `1`.
+</ParamField>
+
+<ParamField query="per_page" type="integer">
+  Results per page. Default: `20`. Maximum: `100`.
+</ParamField>
+
+### Response
+
+<ResponseField name="providers" type="array">
+  Array of provider objects matching the search criteria.
+  
+  <Expandable title="provider object">
+    <ResponseField name="id" type="string">
+      Unique provider identifier.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Provider's full name with credentials.
+    </ResponseField>
+    <ResponseField name="credentials" type="array">
+      Array of credential codes (e.g., `["LCSW", "CADC"]`).
+    </ResponseField>
+    <ResponseField name="specialties" type="array">
+      Array of specialty focus areas.
+    </ResponseField>
+    <ResponseField name="bio" type="string">
+      Provider's professional bio/summary (max 500 characters).
+    </ResponseField>
+    <ResponseField name="photo_url" type="string">
+      URL to provider's profile photo.
+    </ResponseField>
+    <ResponseField name="location" type="object">
+      <Expandable title="location object">
+        <ResponseField name="city" type="string">
+          City name.
+        </ResponseField>
+        <ResponseField name="state" type="string">
+          Two-letter state code.
+        </ResponseField>
+        <ResponseField name="zip" type="string">
+          ZIP code.
+        </ResponseField>
+        <ResponseField name="distance_miles" type="number">
+          Distance from search ZIP in miles.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="telehealth" type="boolean">
+      Whether provider offers telehealth appointments.
+    </ResponseField>
+    <ResponseField name="in_person" type="boolean">
+      Whether provider offers in-person appointments.
+    </ResponseField>
+    <ResponseField name="accepting_new_patients" type="boolean">
+      Whether provider is accepting new patients.
+    </ResponseField>
+    <ResponseField name="languages" type="array">
+      Languages spoken (ISO 639-1 codes).
+    </ResponseField>
+    <ResponseField name="gender" type="string">
+      Provider's gender.
+    </ResponseField>
+    <ResponseField name="next_available" type="string">
+      ISO 8601 date of next available appointment slot, or `null` if none in next 30 days.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="pagination" type="object">
+  <Expandable title="pagination object">
+    <ResponseField name="page" type="integer">
+      Current page number.
+    </ResponseField>
+    <ResponseField name="per_page" type="integer">
+      Results per page.
+    </ResponseField>
+    <ResponseField name="total_count" type="integer">
+      Total matching providers.
+    </ResponseField>
+    <ResponseField name="total_pages" type="integer">
+      Total number of pages.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+```bash cURL
+curl -X GET "https://api.simplepractice.example/v1/providers?zip=60601&radius=25mi&specialty=anxiety&telehealth=true" \
+  -H "Authorization: Bearer sk_live_abc123def456"
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://api.simplepractice.example/v1/providers",
+    headers={
+        "Authorization": "Bearer sk_live_abc123def456"
+    },
+    params={
+        "zip": "60601",
+        "radius": "25mi",
+        "specialty": "anxiety",
+        "telehealth": True
+    }
+)
+
+providers = response.json()
+```
+
+```ruby Ruby
+require 'net/http'
+require 'uri'
+
+uri = URI("https://api.simplepractice.example/v1/providers")
+uri.query = URI.encode_www_form({
+  zip: "60601",
+  radius: "25mi",
+  specialty: "anxiety",
+  telehealth: true
+})
+
+http = Net::HTTP.new(uri.host, uri.port)
+http.use_ssl = true
+
+request = Net::HTTP::Get.new(uri)
+request["Authorization"] = "Bearer sk_live_abc123def456"
+
+response = http.request(request)
+providers = JSON.parse(response.body)
+```
+</CodeGroup>
+
+### Response
+
+```json
+{
+  "providers": [
+    {
+      "id": "prov_abc123def456",
+      "name": "Dr. Sarah Chen, PhD",
+      "credentials": ["PhD"],
+      "specialties": ["anxiety", "depression", "trauma"],
+      "bio": "I specialize in evidence-based treatments for anxiety and trauma, including CBT and EMDR. I create a warm, supportive environment where clients can explore their challenges and develop lasting coping strategies.",
+      "photo_url": "https://cdn.simplepractice.example/photos/prov_abc123.jpg",
+      "location": {
+        "city": "Chicago",
+        "state": "IL",
+        "zip": "60602",
+        "distance_miles": 0.8
+      },
+      "telehealth": true,
+      "in_person": true,
+      "accepting_new_patients": true,
+      "languages": ["en", "zh"],
+      "gender": "female",
+      "next_available": "2026-02-03"
+    },
+    {
+      "id": "prov_xyz789ghi012",
+      "name": "Michael Rodriguez, LCSW",
+      "credentials": ["LCSW"],
+      "specialties": ["anxiety", "couples", "family"],
+      "bio": "Licensed clinical social worker with 12 years experience helping individuals and couples navigate anxiety, relationship challenges, and life transitions.",
+      "photo_url": "https://cdn.simplepractice.example/photos/prov_xyz789.jpg",
+      "location": {
+        "city": "Chicago",
+        "state": "IL",
+        "zip": "60605",
+        "distance_miles": 2.3
+      },
+      "telehealth": true,
+      "in_person": false,
+      "accepting_new_patients": true,
+      "languages": ["en", "es"],
+      "gender": "male",
+      "next_available": "2026-02-01"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "per_page": 20,
+    "total_count": 47,
+    "total_pages": 3
+  }
+}
+```
+
+### Errors
+
+| Code | Description |
+|------|-------------|
+| `invalid_zip` | The ZIP code is not a valid US ZIP code |
+| `invalid_radius` | Radius exceeds maximum or invalid format |
+| `invalid_specialty` | Unrecognized specialty value |
+
+---
+
+## Get Provider
+
+<ParamField path="GET" body="/providers/{id}">
+  Retrieve detailed information about a specific provider.
+</ParamField>
+
+### Request
+
+```bash
+GET /v1/providers/{id}
+```
+
+<ParamField path="id" type="string" required>
+  The unique provider identifier.
+</ParamField>
+
+### Response
+
+<ResponseField name="id" type="string">
+  Unique provider identifier.
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  Provider's full name with credentials.
+</ResponseField>
+
+<ResponseField name="credentials" type="array">
+  Array of credential objects.
+  
+  <Expandable title="credential object">
+    <ResponseField name="code" type="string">
+      Credential abbreviation (e.g., `LCSW`).
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Full credential name.
+    </ResponseField>
+    <ResponseField name="state" type="string">
+      State where licensed.
+    </ResponseField>
+    <ResponseField name="license_number" type="string">
+      License number (partially masked).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="specialties" type="array">
+  Array of specialty focus areas with descriptions.
+</ResponseField>
+
+<ResponseField name="bio" type="string">
+  Provider's full professional biography.
+</ResponseField>
+
+<ResponseField name="photo_url" type="string">
+  URL to provider's profile photo.
+</ResponseField>
+
+<ResponseField name="practice" type="object">
+  <Expandable title="practice object">
+    <ResponseField name="name" type="string">
+      Practice or business name.
+    </ResponseField>
+    <ResponseField name="address" type="object">
+      Full address object with `street`, `city`, `state`, `zip`.
+    </ResponseField>
+    <ResponseField name="phone" type="string">
+      Practice phone number.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="telehealth" type="object">
+  <Expandable title="telehealth object">
+    <ResponseField name="available" type="boolean">
+      Whether telehealth is offered.
+    </ResponseField>
+    <ResponseField name="states" type="array">
+      States where provider is licensed for telehealth.
+    </ResponseField>
+    <ResponseField name="platforms" type="array">
+      Telehealth platforms used (e.g., `simplepractice_telehealth`).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="in_person" type="boolean">
+  Whether in-person appointments are offered.
+</ResponseField>
+
+<ResponseField name="accepting_new_patients" type="boolean">
+  Whether currently accepting new patients.
+</ResponseField>
+
+<ResponseField name="languages" type="array">
+  Languages spoken with proficiency levels.
+</ResponseField>
+
+<ResponseField name="gender" type="string">
+  Provider's gender.
+</ResponseField>
+
+<ResponseField name="session_types" type="array">
+  Types of sessions offered.
+  
+  <Expandable title="session_type object">
+    <ResponseField name="id" type="string">
+      Session type identifier.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Session type name (e.g., "Initial Consultation").
+    </ResponseField>
+    <ResponseField name="duration_minutes" type="integer">
+      Session duration in minutes.
+    </ResponseField>
+    <ResponseField name="telehealth" type="boolean">
+      Available via telehealth.
+    </ResponseField>
+    <ResponseField name="in_person" type="boolean">
+      Available in person.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="availability_summary" type="object">
+  <Expandable title="availability_summary object">
+    <ResponseField name="next_available" type="string">
+      ISO 8601 date of next available slot.
+    </ResponseField>
+    <ResponseField name="slots_this_week" type="integer">
+      Number of available slots in the current week.
+    </ResponseField>
+    <ResponseField name="slots_next_week" type="integer">
+      Number of available slots in the next week.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+```bash cURL
+curl -X GET "https://api.simplepractice.example/v1/providers/prov_abc123def456" \
+  -H "Authorization: Bearer sk_live_abc123def456"
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://api.simplepractice.example/v1/providers/prov_abc123def456",
+    headers={
+        "Authorization": "Bearer sk_live_abc123def456"
+    }
+)
+
+provider = response.json()
+```
+
+```ruby Ruby
+require 'net/http'
+require 'uri'
+
+uri = URI("https://api.simplepractice.example/v1/providers/prov_abc123def456")
+http = Net::HTTP.new(uri.host, uri.port)
+http.use_ssl = true
+
+request = Net::HTTP::Get.new(uri)
+request["Authorization"] = "Bearer sk_live_abc123def456"
+
+response = http.request(request)
+provider = JSON.parse(response.body)
+```
+</CodeGroup>
+
+### Response
+
+```json
+{
+  "id": "prov_abc123def456",
+  "name": "Dr. Sarah Chen, PhD",
+  "credentials": [
+    {
+      "code": "PhD",
+      "name": "Doctor of Philosophy in Clinical Psychology",
+      "state": "IL",
+      "license_number": "071-XXXX89"
+    }
+  ],
+  "specialties": [
+    {
+      "code": "anxiety",
+      "name": "Anxiety Disorders",
+      "description": "Generalized anxiety, panic disorder, social anxiety, phobias"
+    },
+    {
+      "code": "depression",
+      "name": "Depression",
+      "description": "Major depression, persistent depressive disorder"
+    },
+    {
+      "code": "trauma",
+      "name": "Trauma & PTSD",
+      "description": "Post-traumatic stress, complex trauma, EMDR certified"
+    }
+  ],
+  "bio": "I am a licensed clinical psychologist with over 15 years of experience helping adults overcome anxiety, depression, and trauma. My approach integrates cognitive-behavioral therapy (CBT), mindfulness-based techniques, and EMDR to create personalized treatment plans that address each client's unique needs.\n\nI believe in creating a warm, non-judgmental space where clients feel safe to explore their challenges and develop lasting strategies for well-being. Whether you're dealing with overwhelming worry, recovering from a difficult experience, or simply seeking personal growth, I'm here to support your journey.",
+  "photo_url": "https://cdn.simplepractice.example/photos/prov_abc123_full.jpg",
+  "practice": {
+    "name": "Chicago Anxiety & Trauma Center",
+    "address": {
+      "street": "123 Michigan Ave, Suite 400",
+      "city": "Chicago",
+      "state": "IL",
+      "zip": "60602"
+    },
+    "phone": "(312) 555-0123"
+  },
+  "telehealth": {
+    "available": true,
+    "states": ["IL", "IN", "WI"],
+    "platforms": ["simplepractice_telehealth"]
+  },
+  "in_person": true,
+  "accepting_new_patients": true,
+  "languages": [
+    {"code": "en", "name": "English", "proficiency": "native"},
+    {"code": "zh", "name": "Mandarin Chinese", "proficiency": "fluent"}
+  ],
+  "gender": "female",
+  "session_types": [
+    {
+      "id": "sess_initial",
+      "name": "Initial Consultation",
+      "duration_minutes": 60,
+      "telehealth": true,
+      "in_person": true
+    },
+    {
+      "id": "sess_individual",
+      "name": "Individual Therapy",
+      "duration_minutes": 50,
+      "telehealth": true,
+      "in_person": true
+    },
+    {
+      "id": "sess_emdr",
+      "name": "EMDR Session",
+      "duration_minutes": 90,
+      "telehealth": false,
+      "in_person": true
+    }
+  ],
+  "availability_summary": {
+    "next_available": "2026-02-03",
+    "slots_this_week": 3,
+    "slots_next_week": 8
+  }
+}
+```
+
+### Errors
+
+| Code | Description |
+|------|-------------|
+| `provider_not_found` | No provider exists with this ID |
+| `provider_not_available` | Provider has opted out of the API or is inactive |

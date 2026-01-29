@@ -1,0 +1,463 @@
+---
+title: "Booking Appointments"
+description: "Complete guide to searching providers and booking appointments via the API"
+---
+
+This guide walks through the complete flow of finding a provider with availability and booking an appointment on behalf of a health plan member.
+
+## Overview
+
+The typical appointment booking flow involves:
+
+1. **Search providers** — Find providers matching member criteria
+2. **Check availability** — Get open appointment slots
+3. **Request appointment** — Submit booking request
+4. **Handle confirmation** — Process webhook when provider confirms
+
+```mermaid
+sequenceDiagram
+    participant HP as Health Plan
+    participant API as SimplePractice API
+    participant P as Provider
+
+    HP->>API: Search providers
+    API-->>HP: Provider list
+    HP->>API: Get availability
+    API-->>HP: Available slots
+    HP->>API: Request appointment
+    API-->>HP: Request created (pending)
+    API->>P: Notify of request
+    P->>API: Confirm appointment
+    API->>HP: Webhook: appointment.confirmed
+```
+
+## Step 1: Search for Providers
+
+Start by searching for providers that match your member's needs.
+
+```bash
+curl -X GET "https://api.simplepractice.example/v1/providers?zip=60601&radius=25mi&specialty=anxiety&telehealth=true&available_within=7d" \
+  -H "Authorization: Bearer sk_live_abc123def456"
+```
+
+### Key Parameters
+
+| Parameter | Purpose |
+|-----------|---------|
+| `zip` + `radius` | Geographic search area |
+| `specialty` | Match member's clinical needs |
+| `telehealth` / `in_person` | Appointment type preference |
+| `available_within` | Only show providers with near-term availability |
+
+### Response
+
+```json
+{
+  "providers": [
+    {
+      "id": "prov_abc123def456",
+      "name": "Dr. Sarah Chen, PhD",
+      "specialties": ["anxiety", "depression", "trauma"],
+      "location": {
+        "city": "Chicago",
+        "state": "IL",
+        "distance_miles": 0.8
+      },
+      "telehealth": true,
+      "next_available": "2026-02-03"
+    }
+  ],
+  "pagination": {
+    "total_count": 47
+  }
+}
+```
+
+<Tip>
+  Use the `available_within` parameter to filter to providers who can see the member soon. This significantly improves conversion rates.
+</Tip>
+
+## Step 2: Get Provider Availability
+
+Once you've identified a provider, retrieve their available appointment slots.
+
+```bash
+curl -X GET "https://api.simplepractice.example/v1/providers/prov_abc123def456/availability?start=2026-02-01&end=2026-02-14&telehealth=true" \
+  -H "Authorization: Bearer sk_live_abc123def456"
+```
+
+### Response
+
+```json
+{
+  "provider_id": "prov_abc123def456",
+  "provider_name": "Dr. Sarah Chen, PhD",
+  "timezone": "America/Chicago",
+  "slots": [
+    {
+      "id": "slot_20260203_0900",
+      "start_time": "2026-02-03T09:00:00-06:00",
+      "end_time": "2026-02-03T10:00:00-06:00",
+      "duration_minutes": 60,
+      "session_type": {
+        "id": "sess_initial",
+        "name": "Initial Consultation"
+      },
+      "telehealth": true,
+      "in_person": true
+    },
+    {
+      "id": "slot_20260203_1400",
+      "start_time": "2026-02-03T14:00:00-06:00",
+      "end_time": "2026-02-03T14:50:00-06:00",
+      "duration_minutes": 50,
+      "session_type": {
+        "id": "sess_individual",
+        "name": "Individual Therapy"
+      },
+      "telehealth": true,
+      "in_person": false
+    }
+  ],
+  "slot_count": 2
+}
+```
+
+### Displaying Availability
+
+When showing slots to members:
+
+- **Convert timezones** — Display times in the member's local timezone
+- **Show duration** — Help members plan their schedule
+- **Indicate session type** — First appointments are typically longer
+- **Mark telehealth vs in-person** — Use clear visual indicators
+
+<Warning>
+  Availability can change quickly. Always refresh slots before the final booking step to minimize `slot_unavailable` errors.
+</Warning>
+
+## Step 3: Request the Appointment
+
+Submit an appointment request for the member's chosen slot.
+
+```bash
+curl -X POST https://api.simplepractice.example/v1/appointments/request \
+  -H "Authorization: Bearer sk_live_abc123def456" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "slot_id": "slot_20260203_0900",
+    "provider_id": "prov_abc123def456",
+    "member": {
+      "first_name": "John",
+      "last_name": "Doe",
+      "email": "john.doe@email.com",
+      "phone": "+13125550123",
+      "date_of_birth": "1985-03-15"
+    },
+    "insurance": {
+      "payer_id": "BCBSIL",
+      "payer_name": "Blue Cross Blue Shield of Illinois",
+      "member_id": "XYZ123456",
+      "group_number": "GRP001234"
+    },
+    "appointment_type": "telehealth",
+    "reason_for_visit": "Experiencing increased anxiety and difficulty sleeping.",
+    "external_id": "hp-ref-2026-00123"
+  }'
+```
+
+### Response
+
+```json
+{
+  "id": "appt_req_xyz789abc123",
+  "status": "pending",
+  "provider": {
+    "id": "prov_abc123def456",
+    "name": "Dr. Sarah Chen, PhD"
+  },
+  "appointment": {
+    "start_time": "2026-02-03T09:00:00-06:00",
+    "end_time": "2026-02-03T10:00:00-06:00",
+    "type": "telehealth"
+  },
+  "confirmation_deadline": "2026-02-02T09:00:00-06:00",
+  "external_id": "hp-ref-2026-00123"
+}
+```
+
+<Note>
+  The `external_id` is your internal reference. Include it to correlate appointments with your systems. It's returned in all webhook events.
+</Note>
+
+## Step 4: Handle the Confirmation Webhook
+
+Set up a webhook endpoint to receive appointment status updates.
+
+### Webhook: appointment.confirmed
+
+```json
+{
+  "id": "evt_appt_conf002",
+  "type": "appointment.confirmed",
+  "created_at": "2026-01-29T14:22:00Z",
+  "data": {
+    "appointment_id": "appt_req_xyz789abc123",
+    "status": "confirmed",
+    "provider": {
+      "id": "prov_abc123def456",
+      "name": "Dr. Sarah Chen, PhD"
+    },
+    "appointment": {
+      "start_time": "2026-02-03T09:00:00-06:00",
+      "end_time": "2026-02-03T10:00:00-06:00",
+      "telehealth_url": "https://telehealth.simplepractice.example/session/abc123xyz"
+    },
+    "external_id": "hp-ref-2026-00123"
+  }
+}
+```
+
+### What to Do When Confirmed
+
+1. **Update your records** — Mark the appointment as confirmed
+2. **Notify the member** — Send confirmation email/SMS with appointment details
+3. **Share telehealth link** — For video appointments, include the `telehealth_url`
+4. **Set up reminders** — Schedule reminder notifications before the appointment
+
+## Handling Edge Cases
+
+### Slot No Longer Available
+
+If a slot is taken between availability check and booking:
+
+```json
+{
+  "error": {
+    "code": "slot_unavailable",
+    "message": "The requested appointment slot is no longer available."
+  }
+}
+```
+
+**Solution:** Refresh availability and present alternative slots to the member.
+
+```python
+def book_appointment(slot_id, provider_id, member_data):
+    response = api.post("/appointments/request", {
+        "slot_id": slot_id,
+        "provider_id": provider_id,
+        "member": member_data
+    })
+    
+    if response.status_code == 400:
+        error = response.json()["error"]
+        if error["code"] == "slot_unavailable":
+            # Refresh and show alternatives
+            availability = api.get(f"/providers/{provider_id}/availability")
+            return {"status": "slot_unavailable", "alternatives": availability["slots"]}
+    
+    return response.json()
+```
+
+### Provider Declines
+
+If a provider declines the appointment, you'll receive a webhook:
+
+```json
+{
+  "type": "appointment.declined",
+  "data": {
+    "decline_reason": "specialty_mismatch",
+    "decline_message": "Based on the reason for visit, I recommend seeing a provider who specializes in trauma."
+  }
+}
+```
+
+**Solution:** Help the member find an alternative provider. Consider the decline reason when searching.
+
+### Confirmation Timeout
+
+If a provider doesn't respond by the `confirmation_deadline`, the request may be auto-cancelled:
+
+```json
+{
+  "type": "appointment.cancelled",
+  "data": {
+    "cancelled_by": "system",
+    "cancellation_reason": "Confirmation deadline exceeded"
+  }
+}
+```
+
+**Solution:** Proactively monitor pending requests and help members find alternatives if confirmation is taking too long.
+
+## Complete Code Example
+
+```python
+import requests
+
+class AppointmentBookingService:
+    def __init__(self, api_key: str):
+        self.base_url = "https://api.simplepractice.example/v1"
+        self.headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json"
+        }
+    
+    def find_providers(self, zip_code: str, specialty: str, 
+                       radius: str = "25mi", telehealth: bool = True):
+        """Search for providers matching criteria."""
+        params = {
+            "zip": zip_code,
+            "radius": radius,
+            "specialty": specialty,
+            "telehealth": telehealth,
+            "available_within": "14d",
+            "accepting_new_patients": True
+        }
+        
+        response = requests.get(
+            f"{self.base_url}/providers",
+            headers=self.headers,
+            params=params
+        )
+        return response.json()["providers"]
+    
+    def get_availability(self, provider_id: str, 
+                         start_date: str, end_date: str):
+        """Get available slots for a provider."""
+        params = {
+            "start": start_date,
+            "end": end_date
+        }
+        
+        response = requests.get(
+            f"{self.base_url}/providers/{provider_id}/availability",
+            headers=self.headers,
+            params=params
+        )
+        return response.json()["slots"]
+    
+    def book_appointment(self, slot_id: str, provider_id: str,
+                         member: dict, insurance: dict = None,
+                         reason: str = None, external_id: str = None):
+        """Request an appointment."""
+        payload = {
+            "slot_id": slot_id,
+            "provider_id": provider_id,
+            "member": member,
+            "appointment_type": "telehealth"
+        }
+        
+        if insurance:
+            payload["insurance"] = insurance
+        if reason:
+            payload["reason_for_visit"] = reason
+        if external_id:
+            payload["external_id"] = external_id
+        
+        response = requests.post(
+            f"{self.base_url}/appointments/request",
+            headers=self.headers,
+            json=payload
+        )
+        
+        if response.status_code == 400:
+            error = response.json().get("error", {})
+            if error.get("code") == "slot_unavailable":
+                raise SlotUnavailableError(
+                    "Slot no longer available",
+                    provider_id=provider_id
+                )
+        
+        response.raise_for_status()
+        return response.json()
+
+
+# Usage example
+service = AppointmentBookingService("sk_live_abc123def456")
+
+# Step 1: Find providers
+providers = service.find_providers(
+    zip_code="60601",
+    specialty="anxiety"
+)
+
+# Step 2: Get availability for first provider
+if providers:
+    provider = providers[0]
+    slots = service.get_availability(
+        provider_id=provider["id"],
+        start_date="2026-02-01",
+        end_date="2026-02-14"
+    )
+    
+    # Step 3: Book first available slot
+    if slots:
+        appointment = service.book_appointment(
+            slot_id=slots[0]["id"],
+            provider_id=provider["id"],
+            member={
+                "first_name": "John",
+                "last_name": "Doe",
+                "email": "john.doe@email.com",
+                "phone": "+13125550123",
+                "date_of_birth": "1985-03-15"
+            },
+            insurance={
+                "payer_id": "BCBSIL",
+                "member_id": "XYZ123456"
+            },
+            reason="Anxiety management",
+            external_id="hp-2026-00123"
+        )
+        
+        print(f"Appointment requested: {appointment['id']}")
+        print(f"Status: {appointment['status']}")
+```
+
+## Best Practices
+
+<AccordionGroup>
+  <Accordion title="Refresh availability immediately before booking">
+    Availability changes in real-time. Always fetch fresh slots just before showing the final booking confirmation to minimize failures.
+  </Accordion>
+  
+  <Accordion title="Use external_id for correlation">
+    Always include your internal reference ID. This makes it easy to correlate webhooks with your member records.
+  </Accordion>
+  
+  <Accordion title="Handle all webhook event types">
+    Don't just handle `confirmed`—also handle `declined`, `cancelled`, and `rescheduled` to provide a complete member experience.
+  </Accordion>
+  
+  <Accordion title="Implement retry logic for slot conflicts">
+    When a slot becomes unavailable, automatically present alternatives rather than showing an error.
+  </Accordion>
+  
+  <Accordion title="Display provider details clearly">
+    Show credentials, specialties, and bio to help members feel confident in their choice.
+  </Accordion>
+  
+  <Accordion title="Convert timezones for display">
+    Always show appointment times in the member's local timezone with clear timezone labels.
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Provider Search API" icon="magnifying-glass" href="/api-reference/providers">
+    Complete reference for provider search parameters.
+  </Card>
+  <Card title="Availability API" icon="calendar" href="/api-reference/availability">
+    Details on querying and filtering availability.
+  </Card>
+  <Card title="Appointment Webhooks" icon="bell" href="/webhooks-appointments">
+    Full reference for appointment event types.
+  </Card>
+  <Card title="Handling Webhooks Guide" icon="code" href="/guides/handling-webhooks">
+    Best practices for webhook implementation.
+  </Card>
+</CardGroup>

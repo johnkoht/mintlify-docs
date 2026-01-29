@@ -24,13 +24,15 @@
             "group": "Guides",
             "pages": [
               "guides/submitting-claim",
+              "guides/booking-appointments",
               "guides/handling-webhooks"
             ]
           },
           {
             "group": "Events",
             "pages": [
-              "webhooks"
+              "webhooks",
+              "webhooks-appointments"
             ]
           },
           {
@@ -44,6 +46,14 @@
       {
         "tab": "API Reference",
         "groups": [
+          {
+            "group": "Providers & Availability",
+            "pages": [
+              "api-reference/providers",
+              "api-reference/availability",
+              "api-reference/appointments"
+            ]
+          },
           {
             "group": "Eligibility",
             "pages": [

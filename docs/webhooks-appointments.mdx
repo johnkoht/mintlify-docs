@@ -1,0 +1,576 @@
+---
+title: "Appointment Webhooks"
+description: "Real-time notifications for appointment lifecycle events"
+---
+
+Webhooks notify your application when appointment events occur in real-time. Instead of polling for changes, your server receives HTTP POST requests with event data.
+
+## Event Types
+
+| Event | Description |
+|-------|-------------|
+| `appointment.requested` | New appointment request submitted |
+| `appointment.confirmed` | Provider confirmed the appointment |
+| `appointment.declined` | Provider declined the appointment request |
+| `appointment.cancelled` | Appointment was cancelled |
+| `appointment.rescheduled` | Appointment time was changed |
+| `appointment.completed` | Appointment has been completed |
+| `appointment.no_show` | Member did not attend the appointment |
+
+## Event Object
+
+All webhook events share a common structure:
+
+```json
+{
+  "id": "evt_appt_abc123def456",
+  "type": "appointment.confirmed",
+  "created_at": "2026-01-29T14:22:00Z",
+  "data": {
+    // Event-specific data
+  }
+}
+```
+
+<ResponseField name="id" type="string">
+  Unique identifier for the event. Use this for idempotency.
+</ResponseField>
+
+<ResponseField name="type" type="string">
+  The event type (e.g., `appointment.confirmed`).
+</ResponseField>
+
+<ResponseField name="created_at" type="string">
+  ISO 8601 timestamp when the event occurred.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Event-specific payload data.
+</ResponseField>
+
+---
+
+## appointment.requested
+
+Sent when a new appointment request is submitted and is awaiting provider confirmation.
+
+<Note>
+  This event is not sent for appointments that are auto-confirmed. For those, you'll receive `appointment.confirmed` directly.
+</Note>
+
+```json
+{
+  "id": "evt_appt_req001",
+  "type": "appointment.requested",
+  "created_at": "2026-01-29T10:30:00Z",
+  "data": {
+    "appointment_id": "appt_req_xyz789abc123",
+    "status": "pending",
+    "provider": {
+      "id": "prov_abc123def456",
+      "name": "Dr. Sarah Chen, PhD"
+    },
+    "member": {
+      "first_name": "John",
+      "last_name": "Doe",
+      "email": "john.doe@email.com"
+    },
+    "appointment": {
+      "start_time": "2026-02-03T09:00:00-06:00",
+      "end_time": "2026-02-03T10:00:00-06:00",
+      "duration_minutes": 60,
+      "type": "telehealth",
+      "session_type": {
+        "id": "sess_initial",
+        "name": "Initial Consultation"
+      }
+    },
+    "confirmation_deadline": "2026-02-02T09:00:00-06:00",
+    "external_id": "hp-ref-2026-00123",
+    "requested_at": "2026-01-29T10:30:00Z"
+  }
+}
+```
+
+---
+
+## appointment.confirmed
+
+Sent when the provider confirms an appointment request.
+
+```json
+{
+  "id": "evt_appt_conf002",
+  "type": "appointment.confirmed",
+  "created_at": "2026-01-29T14:22:00Z",
+  "data": {
+    "appointment_id": "appt_req_xyz789abc123",
+    "status": "confirmed",
+    "provider": {
+      "id": "prov_abc123def456",
+      "name": "Dr. Sarah Chen, PhD"
+    },
+    "member": {
+      "first_name": "John",
+      "last_name": "Doe",
+      "email": "john.doe@email.com"
+    },
+    "appointment": {
+      "start_time": "2026-02-03T09:00:00-06:00",
+      "end_time": "2026-02-03T10:00:00-06:00",
+      "duration_minutes": 60,
+      "type": "telehealth",
+      "session_type": {
+        "id": "sess_initial",
+        "name": "Initial Consultation"
+      },
+      "telehealth_url": "https://telehealth.simplepractice.example/session/abc123xyz"
+    },
+    "external_id": "hp-ref-2026-00123",
+    "confirmed_at": "2026-01-29T14:22:00Z",
+    "confirmation_method": "manual"
+  }
+}
+```
+
+### Confirmation Method
+
+<ResponseField name="confirmation_method" type="string">
+  How the appointment was confirmed.
+  
+  | Value | Description |
+  |-------|-------------|
+  | `manual` | Provider manually confirmed |
+  | `auto` | Auto-confirmed based on provider settings |
+</ResponseField>
+
+<Tip>
+  For telehealth appointments, the `telehealth_url` is provided upon confirmation. Send this link to the member for their appointment.
+</Tip>
+
+---
+
+## appointment.declined
+
+Sent when the provider declines an appointment request.
+
+```json
+{
+  "id": "evt_appt_dec003",
+  "type": "appointment.declined",
+  "created_at": "2026-01-29T16:45:00Z",
+  "data": {
+    "appointment_id": "appt_req_abc123def456",
+    "status": "declined",
+    "provider": {
+      "id": "prov_xyz789ghi012",
+      "name": "Michael Rodriguez, LCSW"
+    },
+    "member": {
+      "first_name": "Jane",
+      "last_name": "Smith",
+      "email": "jane.smith@email.com"
+    },
+    "appointment": {
+      "start_time": "2026-02-05T14:00:00-06:00",
+      "end_time": "2026-02-05T14:50:00-06:00",
+      "type": "telehealth",
+      "session_type": {
+        "id": "sess_individual",
+        "name": "Individual Therapy"
+      }
+    },
+    "decline_reason": "schedule_conflict",
+    "decline_message": "I apologize, but I have a conflict at this time. Please check my availability for alternative slots.",
+    "external_id": "hp-ref-2026-00456",
+    "declined_at": "2026-01-29T16:45:00Z"
+  }
+}
+```
+
+### Decline Reasons
+
+<ResponseField name="decline_reason" type="string">
+  Categorized reason for the decline.
+  
+  | Value | Description |
+  |-------|-------------|
+  | `schedule_conflict` | Provider has a scheduling conflict |
+  | `not_accepting_new` | Provider is not accepting new patients |
+  | `specialty_mismatch` | Provider's specialty doesn't match member needs |
+  | `insurance_not_accepted` | Provider doesn't accept member's insurance |
+  | `other` | Other reason (see `decline_message`) |
+</ResponseField>
+
+<Warning>
+  When an appointment is declined, you should help the member find an alternative provider. Consider using the provider search with the `available_within` parameter to find providers with near-term availability.
+</Warning>
+
+---
+
+## appointment.cancelled
+
+Sent when an appointment is cancelled by any party.
+
+```json
+{
+  "id": "evt_appt_canc004",
+  "type": "appointment.cancelled",
+  "created_at": "2026-01-30T08:15:00Z",
+  "data": {
+    "appointment_id": "appt_req_xyz789abc123",
+    "status": "cancelled",
+    "provider": {
+      "id": "prov_abc123def456",
+      "name": "Dr. Sarah Chen, PhD"
+    },
+    "member": {
+      "first_name": "John",
+      "last_name": "Doe",
+      "email": "john.doe@email.com"
+    },
+    "appointment": {
+      "start_time": "2026-02-03T09:00:00-06:00",
+      "end_time": "2026-02-03T10:00:00-06:00",
+      "type": "telehealth"
+    },
+    "cancelled_by": "member",
+    "cancellation_reason": "Found a provider closer to home",
+    "external_id": "hp-ref-2026-00123",
+    "cancelled_at": "2026-01-30T08:15:00Z"
+  }
+}
+```
+
+### Cancelled By
+
+<ResponseField name="cancelled_by" type="string">
+  Who cancelled the appointment.
+  
+  | Value | Description |
+  |-------|-------------|
+  | `member` | Member cancelled |
+  | `provider` | Provider cancelled |
+  | `health_plan` | Health plan/EAP cancelled |
+  | `system` | Auto-cancelled (e.g., confirmation deadline passed) |
+</ResponseField>
+
+---
+
+## appointment.rescheduled
+
+Sent when an appointment is moved to a different time.
+
+```json
+{
+  "id": "evt_appt_resch005",
+  "type": "appointment.rescheduled",
+  "created_at": "2026-01-31T11:00:00Z",
+  "data": {
+    "appointment_id": "appt_req_xyz789abc123",
+    "status": "confirmed",
+    "provider": {
+      "id": "prov_abc123def456",
+      "name": "Dr. Sarah Chen, PhD"
+    },
+    "member": {
+      "first_name": "John",
+      "last_name": "Doe",
+      "email": "john.doe@email.com"
+    },
+    "previous_appointment": {
+      "start_time": "2026-02-03T09:00:00-06:00",
+      "end_time": "2026-02-03T10:00:00-06:00"
+    },
+    "new_appointment": {
+      "start_time": "2026-02-05T11:00:00-06:00",
+      "end_time": "2026-02-05T12:00:00-06:00",
+      "duration_minutes": 60,
+      "type": "telehealth",
+      "session_type": {
+        "id": "sess_initial",
+        "name": "Initial Consultation"
+      },
+      "telehealth_url": "https://telehealth.simplepractice.example/session/def456abc"
+    },
+    "rescheduled_by": "provider",
+    "reschedule_reason": "Provider schedule change",
+    "external_id": "hp-ref-2026-00123",
+    "rescheduled_at": "2026-01-31T11:00:00Z"
+  }
+}
+```
+
+<Note>
+  The `telehealth_url` may change when an appointment is rescheduled. Always use the URL from the latest webhook event.
+</Note>
+
+---
+
+## appointment.completed
+
+Sent after an appointment has taken place.
+
+```json
+{
+  "id": "evt_appt_comp006",
+  "type": "appointment.completed",
+  "created_at": "2026-02-05T12:05:00Z",
+  "data": {
+    "appointment_id": "appt_req_xyz789abc123",
+    "status": "completed",
+    "provider": {
+      "id": "prov_abc123def456",
+      "name": "Dr. Sarah Chen, PhD"
+    },
+    "member": {
+      "first_name": "John",
+      "last_name": "Doe"
+    },
+    "appointment": {
+      "start_time": "2026-02-05T11:00:00-06:00",
+      "end_time": "2026-02-05T12:00:00-06:00",
+      "type": "telehealth"
+    },
+    "external_id": "hp-ref-2026-00123",
+    "completed_at": "2026-02-05T12:05:00Z"
+  }
+}
+```
+
+---
+
+## appointment.no_show
+
+Sent when a member does not attend their scheduled appointment.
+
+```json
+{
+  "id": "evt_appt_ns007",
+  "type": "appointment.no_show",
+  "created_at": "2026-02-03T09:15:00Z",
+  "data": {
+    "appointment_id": "appt_req_def456ghi789",
+    "status": "no_show",
+    "provider": {
+      "id": "prov_xyz789ghi012",
+      "name": "Michael Rodriguez, LCSW"
+    },
+    "member": {
+      "first_name": "Jane",
+      "last_name": "Smith"
+    },
+    "appointment": {
+      "start_time": "2026-02-03T09:00:00-06:00",
+      "end_time": "2026-02-03T09:50:00-06:00",
+      "type": "in_person"
+    },
+    "external_id": "hp-ref-2026-00789",
+    "marked_no_show_at": "2026-02-03T09:15:00Z"
+  }
+}
+```
+
+<Warning>
+  Tracking no-shows helps you identify members who may need additional support or outreach to connect with care.
+</Warning>
+
+---
+
+## Webhook Configuration
+
+### Registering for Appointment Webhooks
+
+```bash
+curl -X POST https://api.simplepractice.example/v1/webhooks \
+  -H "Authorization: Bearer sk_live_abc123def456" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://yourapp.example/webhooks/appointments",
+    "events": [
+      "appointment.requested",
+      "appointment.confirmed",
+      "appointment.declined",
+      "appointment.cancelled",
+      "appointment.rescheduled",
+      "appointment.completed",
+      "appointment.no_show"
+    ],
+    "description": "Appointment lifecycle webhooks"
+  }'
+```
+
+### Response
+
+```json
+{
+  "id": "wh_endpoint_xyz789",
+  "url": "https://yourapp.example/webhooks/appointments",
+  "events": [
+    "appointment.requested",
+    "appointment.confirmed",
+    "appointment.declined",
+    "appointment.cancelled",
+    "appointment.rescheduled",
+    "appointment.completed",
+    "appointment.no_show"
+  ],
+  "secret": "whsec_xyz789abc123def456",
+  "status": "active",
+  "created_at": "2026-01-29T09:00:00Z"
+}
+```
+
+<Warning>
+  Store the `secret` securely—it's only shown once. Use it to verify webhook signatures.
+</Warning>
+
+---
+
+## Handling Appointment Webhooks
+
+### Recommended Flow
+
+```mermaid
+flowchart TD
+    A[Receive Webhook] --> B{Verify Signature}
+    B -->|Invalid| C[Return 401]
+    B -->|Valid| D{Check Idempotency}
+    D -->|Duplicate| E[Return 200 OK]
+    D -->|New| F[Process Event]
+    F --> G{Event Type?}
+    G -->|confirmed| H[Notify Member with Details]
+    G -->|declined| I[Help Find Alternative]
+    G -->|cancelled| J[Update Records]
+    G -->|rescheduled| K[Notify Member of Change]
+    G -->|completed| L[Update Records]
+    G -->|no_show| M[Trigger Outreach]
+    H --> N[Return 200 OK]
+    I --> N
+    J --> N
+    K --> N
+    L --> N
+    M --> N
+```
+
+### Example Handler
+
+```python
+from flask import Flask, request, jsonify
+import hmac
+import hashlib
+import time
+
+app = Flask(__name__)
+
+WEBHOOK_SECRET = "whsec_xyz789abc123def456"
+processed_events = set()  # Use a database in production
+
+def verify_signature(payload: str, signature: str, timestamp: str) -> bool:
+    # Check timestamp is recent (within 5 minutes)
+    if abs(int(time.time()) - int(timestamp)) > 300:
+        return False
+    
+    signed_payload = f"{timestamp}.{payload}"
+    expected = hmac.new(
+        WEBHOOK_SECRET.encode(),
+        signed_payload.encode(),
+        hashlib.sha256
+    ).hexdigest()
+    
+    return hmac.compare_digest(signature, expected)
+
+@app.route("/webhooks/appointments", methods=["POST"])
+def appointment_webhook():
+    payload = request.get_data(as_text=True)
+    signature = request.headers.get("X-Signature")
+    timestamp = request.headers.get("X-Timestamp")
+    
+    if not verify_signature(payload, signature, timestamp):
+        return jsonify({"error": "Invalid signature"}), 401
+    
+    event = request.json
+    event_id = event["id"]
+    
+    # Idempotency check
+    if event_id in processed_events:
+        return jsonify({"received": True}), 200
+    
+    # Process based on event type
+    event_type = event["type"]
+    data = event["data"]
+    
+    if event_type == "appointment.confirmed":
+        handle_confirmed(data)
+    elif event_type == "appointment.declined":
+        handle_declined(data)
+    elif event_type == "appointment.cancelled":
+        handle_cancelled(data)
+    elif event_type == "appointment.rescheduled":
+        handle_rescheduled(data)
+    elif event_type == "appointment.completed":
+        handle_completed(data)
+    elif event_type == "appointment.no_show":
+        handle_no_show(data)
+    
+    processed_events.add(event_id)
+    return jsonify({"received": True}), 200
+
+def handle_confirmed(data):
+    # Send confirmation to member with telehealth link
+    member_email = data["member"]["email"]
+    telehealth_url = data["appointment"].get("telehealth_url")
+    start_time = data["appointment"]["start_time"]
+    provider_name = data["provider"]["name"]
+    
+    send_confirmation_email(
+        to=member_email,
+        provider=provider_name,
+        time=start_time,
+        telehealth_url=telehealth_url
+    )
+
+def handle_declined(data):
+    # Help member find alternative provider
+    member_email = data["member"]["email"]
+    decline_reason = data.get("decline_reason", "other")
+    
+    send_decline_notification(
+        to=member_email,
+        reason=decline_reason
+    )
+    # Trigger search for alternative providers
+    queue_alternative_provider_search(data["external_id"])
+
+# ... implement other handlers
+```
+
+---
+
+## Testing Webhooks
+
+### Trigger Test Events
+
+In sandbox mode, trigger test appointment webhooks:
+
+```bash
+curl -X POST https://sandbox.api.simplepractice.example/v1/webhooks/test \
+  -H "Authorization: Bearer sk_test_abc123def456" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "event_type": "appointment.confirmed",
+    "appointment_id": "appt_test123"
+  }'
+```
+
+### Test Scenarios
+
+Use sandbox mode to test various scenarios:
+
+| Scenario | How to Trigger |
+|----------|----------------|
+| Confirmation | Submit request, wait for provider response |
+| Auto-confirmation | Use provider `prov_test_autoconfirm` |
+| Decline | Use provider `prov_test_decline` |
+| Cancellation | Call cancel endpoint after confirmation |
+| Reschedule | Provider reschedules in sandbox dashboard |

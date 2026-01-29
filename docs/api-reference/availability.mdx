@@ -1,0 +1,311 @@
+---
+title: "Availability"
+description: "Query real-time appointment availability for providers"
+---
+
+## Get Provider Availability
+
+<ParamField path="GET" body="/providers/{id}/availability">
+  Retrieve available appointment slots for a provider within a date range.
+</ParamField>
+
+Query a provider's calendar to see open appointment slots. This endpoint returns real-time availability synced from the provider's SimplePractice calendar.
+
+### Request
+
+```bash
+GET /v1/providers/{id}/availability
+```
+
+<ParamField path="id" type="string" required>
+  The unique provider identifier.
+</ParamField>
+
+<ParamField query="start" type="string" required>
+  Start date for availability search in `YYYY-MM-DD` format. Must be today or a future date.
+</ParamField>
+
+<ParamField query="end" type="string" required>
+  End date for availability search in `YYYY-MM-DD` format. Maximum range is 30 days from start date.
+</ParamField>
+
+<ParamField query="session_type" type="string">
+  Filter by session type ID. Use `GET /providers/{id}` to see available session types.
+</ParamField>
+
+<ParamField query="telehealth" type="boolean">
+  Filter to telehealth-only slots. Default: returns both telehealth and in-person.
+</ParamField>
+
+<ParamField query="in_person" type="boolean">
+  Filter to in-person-only slots. Default: returns both telehealth and in-person.
+</ParamField>
+
+<ParamField query="timezone" type="string">
+  IANA timezone for returned times (e.g., `America/Chicago`). Default: provider's timezone.
+</ParamField>
+
+### Response
+
+<ResponseField name="provider_id" type="string">
+  The provider's unique identifier.
+</ResponseField>
+
+<ResponseField name="provider_name" type="string">
+  The provider's name.
+</ResponseField>
+
+<ResponseField name="timezone" type="string">
+  IANA timezone for the returned times.
+</ResponseField>
+
+<ResponseField name="date_range" type="object">
+  <Expandable title="date_range object">
+    <ResponseField name="start" type="string">
+      Requested start date.
+    </ResponseField>
+    <ResponseField name="end" type="string">
+      Requested end date.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="slots" type="array">
+  Array of available appointment slots.
+  
+  <Expandable title="slot object">
+    <ResponseField name="id" type="string">
+      Unique slot identifier. Use this when creating an appointment request.
+    </ResponseField>
+    <ResponseField name="start_time" type="string">
+      ISO 8601 datetime for slot start.
+    </ResponseField>
+    <ResponseField name="end_time" type="string">
+      ISO 8601 datetime for slot end.
+    </ResponseField>
+    <ResponseField name="duration_minutes" type="integer">
+      Duration of the appointment slot in minutes.
+    </ResponseField>
+    <ResponseField name="session_type" type="object">
+      <Expandable title="session_type object">
+        <ResponseField name="id" type="string">
+          Session type identifier.
+        </ResponseField>
+        <ResponseField name="name" type="string">
+          Session type name.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="telehealth" type="boolean">
+      Whether this slot is for a telehealth appointment.
+    </ResponseField>
+    <ResponseField name="in_person" type="boolean">
+      Whether this slot is for an in-person appointment.
+    </ResponseField>
+    <ResponseField name="location" type="object">
+      For in-person slots, the appointment location.
+      
+      <Expandable title="location object">
+        <ResponseField name="name" type="string">
+          Location name.
+        </ResponseField>
+        <ResponseField name="address" type="string">
+          Full formatted address.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="slot_count" type="integer">
+  Total number of available slots in the date range.
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+```bash cURL
+curl -X GET "https://api.simplepractice.example/v1/providers/prov_abc123def456/availability?start=2026-02-01&end=2026-02-14" \
+  -H "Authorization: Bearer sk_live_abc123def456"
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://api.simplepractice.example/v1/providers/prov_abc123def456/availability",
+    headers={
+        "Authorization": "Bearer sk_live_abc123def456"
+    },
+    params={
+        "start": "2026-02-01",
+        "end": "2026-02-14"
+    }
+)
+
+availability = response.json()
+```
+
+```ruby Ruby
+require 'net/http'
+require 'uri'
+
+uri = URI("https://api.simplepractice.example/v1/providers/prov_abc123def456/availability")
+uri.query = URI.encode_www_form({
+  start: "2026-02-01",
+  end: "2026-02-14"
+})
+
+http = Net::HTTP.new(uri.host, uri.port)
+http.use_ssl = true
+
+request = Net::HTTP::Get.new(uri)
+request["Authorization"] = "Bearer sk_live_abc123def456"
+
+response = http.request(request)
+availability = JSON.parse(response.body)
+```
+</CodeGroup>
+
+### Response
+
+```json
+{
+  "provider_id": "prov_abc123def456",
+  "provider_name": "Dr. Sarah Chen, PhD",
+  "timezone": "America/Chicago",
+  "date_range": {
+    "start": "2026-02-01",
+    "end": "2026-02-14"
+  },
+  "slots": [
+    {
+      "id": "slot_20260203_0900",
+      "start_time": "2026-02-03T09:00:00-06:00",
+      "end_time": "2026-02-03T10:00:00-06:00",
+      "duration_minutes": 60,
+      "session_type": {
+        "id": "sess_initial",
+        "name": "Initial Consultation"
+      },
+      "telehealth": true,
+      "in_person": true,
+      "location": {
+        "name": "Chicago Anxiety & Trauma Center",
+        "address": "123 Michigan Ave, Suite 400, Chicago, IL 60602"
+      }
+    },
+    {
+      "id": "slot_20260203_1400",
+      "start_time": "2026-02-03T14:00:00-06:00",
+      "end_time": "2026-02-03T14:50:00-06:00",
+      "duration_minutes": 50,
+      "session_type": {
+        "id": "sess_individual",
+        "name": "Individual Therapy"
+      },
+      "telehealth": true,
+      "in_person": false,
+      "location": null
+    },
+    {
+      "id": "slot_20260205_1100",
+      "start_time": "2026-02-05T11:00:00-06:00",
+      "end_time": "2026-02-05T12:00:00-06:00",
+      "duration_minutes": 60,
+      "session_type": {
+        "id": "sess_initial",
+        "name": "Initial Consultation"
+      },
+      "telehealth": true,
+      "in_person": true,
+      "location": {
+        "name": "Chicago Anxiety & Trauma Center",
+        "address": "123 Michigan Ave, Suite 400, Chicago, IL 60602"
+      }
+    },
+    {
+      "id": "slot_20260207_1000",
+      "start_time": "2026-02-07T10:00:00-06:00",
+      "end_time": "2026-02-07T11:30:00-06:00",
+      "duration_minutes": 90,
+      "session_type": {
+        "id": "sess_emdr",
+        "name": "EMDR Session"
+      },
+      "telehealth": false,
+      "in_person": true,
+      "location": {
+        "name": "Chicago Anxiety & Trauma Center",
+        "address": "123 Michigan Ave, Suite 400, Chicago, IL 60602"
+      }
+    }
+  ],
+  "slot_count": 4
+}
+```
+
+### Slot Availability Notes
+
+<Note>
+  Slots are subject to real-time availability. A slot returned by this endpoint may become unavailable by the time you submit an appointment request if another patient books it. Always handle `slot_unavailable` errors gracefully.
+</Note>
+
+<Warning>
+  Slot IDs are ephemeral and should be used promptly. Do not cache slot IDs for extended periods—always query fresh availability before presenting options to members.
+</Warning>
+
+### Errors
+
+| Code | Description |
+|------|-------------|
+| `provider_not_found` | No provider exists with this ID |
+| `provider_not_available` | Provider has opted out of the API |
+| `invalid_date_range` | Start date is in the past or end date exceeds 30 days |
+| `invalid_timezone` | Unrecognized timezone identifier |
+
+---
+
+## Availability Best Practices
+
+### Caching Strategy
+
+Provider availability changes frequently as appointments are booked. Recommended caching approach:
+
+| Data Type | Cache Duration |
+|-----------|---------------|
+| Provider search results | 5-15 minutes |
+| Provider details | 1 hour |
+| Availability slots | Do not cache |
+
+### Display Recommendations
+
+When displaying availability to members:
+
+1. **Show timezone clearly** — Always display times in the member's local timezone with clear timezone labels
+2. **Indicate telehealth vs in-person** — Use clear icons or labels to differentiate appointment types
+3. **Show session duration** — Help members understand time commitment
+4. **Refresh before booking** — Re-query availability immediately before showing final booking confirmation
+
+### Handling No Availability
+
+If a provider has no available slots in the requested range:
+
+```json
+{
+  "provider_id": "prov_abc123def456",
+  "provider_name": "Dr. Sarah Chen, PhD",
+  "timezone": "America/Chicago",
+  "date_range": {
+    "start": "2026-02-01",
+    "end": "2026-02-14"
+  },
+  "slots": [],
+  "slot_count": 0
+}
+```
+
+Consider:
+- Expanding the date range (up to 30 days)
+- Suggesting alternative providers with similar specialties
+- Offering to notify the member when availability opens (via your own notification system)
